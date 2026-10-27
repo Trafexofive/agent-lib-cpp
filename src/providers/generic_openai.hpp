@@ -619,6 +619,22 @@ inline OpenAIProviderConfig ollamaConfig() {
             "chat-completions"};
 }
 
+inline OpenAIProviderConfig ollamaCloudConfig() {
+    return {"ollama-cloud",
+            "https://ollama.com/v1",
+            "OLLAMA_API_KEY",
+            "",
+            "beam",
+            {},
+            true,
+            true,
+            "/chat/completions",
+            "/models",
+            "",
+            8192,
+            "chat-completions"};
+}
+
 // llama.cpp — local OpenAI-compatible server (llama-server, no API key needed).
 // Serves Ornith-1.5-9B Q4_K_M via the official server-cuda image on :8080/v1.
 // Tuned flags (flash-attn, q8_0 KV, 32K ctx) — the fast local path that

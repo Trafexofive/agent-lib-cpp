@@ -30,6 +30,10 @@ tests/bench.py
 
 # Experimental/scratch
 modules/
+config/
+libs/
+playground/model-lab/
+manifests/stage/
 docs/architecture/
 docs/design/
 docs/manifests/

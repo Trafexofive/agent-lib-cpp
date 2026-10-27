@@ -16,7 +16,7 @@ cognitive_engine:
     # provider: opencode-go
     # model: deepseek-v4-pro
     parameters:
-      temperature: 0.8
+      temperature: 0.7
       max_tokens: 65536
   fallback:
     provider: opencode-go

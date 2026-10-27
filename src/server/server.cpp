@@ -335,6 +335,7 @@ void CortexServer::setupRoutes() {
         arr.append("zen");
         arr.append("together");
         arr.append("fireworks");
+        arr.append("ollama-cloud");
         res.set_content(Json::writeString(Json::StreamWriterBuilder(), arr), "application/json");
     });
 }

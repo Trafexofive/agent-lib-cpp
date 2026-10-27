@@ -36,9 +36,9 @@ CORTEX_DEV_MODE=1 cortex-mk3 --ephemeral --no-session \
 # dumps → ~/.cortex/dev/<session>/  (history.md iterations.md protocol.md raw.md)
 ```
 
-**Providers:** deepseek · openrouter · xai / x-ai · openai-codex · groq · zen · opencode / opencode-go · together · fireworks · …
+**Providers:** deepseek · openrouter · xai / x-ai · openai-codex · groq · zen · opencode / opencode-go · together · fireworks · nvidia · ollama · ollama-cloud · llamacpp · …
 
-Keys via env (`DEEPSEEK_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`, …) or pi auth store (`~/.pi/agent/auth.json` for xAI OAuth).
+Keys via env (`DEEPSEEK_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_API_KEY`, …) or pi auth store (`~/.pi/agent/auth.json` for xAI OAuth).
 
 ---
 

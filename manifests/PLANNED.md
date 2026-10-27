@@ -54,6 +54,9 @@ QOL & Additions:
     - [X] make sure any other dev/debug commands are in the dev mode only, and not in the normal user mode.
 - [ ] 
 - [ ] new agent type/modifier, agents that take json obj (easy for parent to spawn, but for a normal user we will have to render the fields), we will see about this idea very much hindsight.
+- [ ] feeds need to have away to do both injection type (simply inject ASAP, even while the agent loop is running) and dynamic context type (refresh every turn, at the end of context window)
+
+
 
 
 
