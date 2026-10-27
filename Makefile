@@ -1,6 +1,20 @@
 # agent-lib-MK3 — Build System
 # Lean, modular C++17 agent runtime with native DeepSeek inference.
 
+# --- Cosmetics ---
+RED     := \033[0;31m
+GREEN   := \033[0;32m
+YELLOW  := \033[1;33m
+BLUE    := \033[0;34m
+CYAN    := \033[0;36m
+NC      := \033[0m
+
+# --- Configuration & Environment ---
+ENV_FILE     := infra/env/.env
+ENV_TEMPLATE := infra/env/.env.template
+-include $(ENV_FILE)
+export
+
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -O2 -g -fPIC -MMD -MP
 LDFLAGS  ?= -lcurl -ljsoncpp -lpthread -lreadline
@@ -32,7 +46,45 @@ BIN_SERVER := cortex-mk3-server
 LIB_SHARED := libagent-mk3.so
 LIB_STATIC := libagent-mk3.a
 
-.PHONY: all lib clean run test install uninstall format lint watch dev all-tests smoke inkcell-lib
+.PHONY: all lib clean run test install uninstall format lint watch dev all-tests smoke inkcell-lib env-check env-create help
+
+help:
+	@echo -e "$(BLUE)=========================================================================$(NC)"
+	@echo -e " $(CYAN)CORTEX MK3 — Production Agent Runtime & inkcell Glass$(NC)"
+	@echo -e "$(BLUE)=========================================================================$(NC)"
+	@echo -e "$(YELLOW)Build targets:$(NC)"
+	@echo -e "  make -j           Build cortex-mk3 CLI, server, and libraries"
+	@echo -e "  make install      Install cortex-mk3 to ~/.local/bin"
+	@echo -e "  make clean        Clean build directory and target binaries"
+	@echo -e ""
+	@echo -e "$(YELLOW)Environment & Infra:$(NC)"
+	@echo -e "  make env-check    Verify infra/env/.env exists"
+	@echo -e "  make env-create   Create infra/env/.env from template"
+	@echo -e ""
+	@echo -e "$(YELLOW)Testing:$(NC)"
+	@echo -e "  make test-parser test-ui-model test-chat-scene"
+	@echo -e "  make all-tests    Run all core and integration tests"
+	@echo -e "$(BLUE)=========================================================================$(NC)"
+
+# ── Environment Management ──
+env-check:
+	@if [ ! -f "$(ENV_FILE)" ]; then \
+		echo -e "$(RED)❌ Environment file not found: $(ENV_FILE)$(NC)"; \
+		echo -e "$(YELLOW)Run 'make env-create' to initialize from template$(NC)"; \
+		exit 1; \
+	else \
+		echo -e "$(GREEN)✅ Environment file exists: $(ENV_FILE)$(NC)"; \
+	fi
+
+env-create:
+	@if [ -f "$(ENV_FILE)" ]; then \
+		echo -e "$(YELLOW)⚠️  Environment file already exists: $(ENV_FILE)$(NC)"; \
+	else \
+		mkdir -p $$(dirname "$(ENV_FILE)"); \
+		cp "$(ENV_TEMPLATE)" "$(ENV_FILE)"; \
+		echo -e "$(GREEN)✅ Created $(ENV_FILE) from template$(NC)"; \
+		echo -e "$(YELLOW)⚠️  Remember to add your API keys into $(ENV_FILE)$(NC)"; \
+	fi
 
 all: $(BIN_CLI) $(BIN_SERVER) lib
 
