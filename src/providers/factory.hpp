@@ -72,7 +72,7 @@ inline std::string defaultProviderModel(const std::string& name) {
     if (name == "deepseek")
         return "deepseek-chat";
     if (name == "openrouter")
-        return "nex-agi/nex-n2-pro:free";
+        return "google/gemma-4-31b-it:free";
     if (name == "xai" || name == "x-ai" || name == "xai-auth" || name == "grok")
         return "grok-4.5";
     if (name == "openai-codex" || name == "codex-provider" || name == "codex")
@@ -96,7 +96,7 @@ inline std::string defaultProviderModel(const std::string& name) {
     if (name == "llm7")
         return "deepseek-r1";
     if (name == "nvidia")
-        return "meta/llama-3.3-70b-instruct";
+        return "nvidia/nemotron-3.5-lightning-30b-a3b";
     if (name == "ollama")
         return "ornith-1.5:9b-fast";
     if (name == "ollama-cloud")

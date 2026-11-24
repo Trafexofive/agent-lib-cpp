@@ -354,7 +354,7 @@ inline OpenAIProviderConfig openrouterConfig() {
             "https://openrouter.ai/api/v1",
             "OPENROUTER_API_KEY",
             "",
-            "nex-agi/nex-n2-pro:free",
+            "google/gemma-4-31b-it:free",
             {
                 {"HTTP-Referer", "https://github.com/Cortex-Prime-MK1"},
                 {"X-Title", "Cortex-MK3"},
@@ -588,7 +588,7 @@ inline OpenAIProviderConfig nvidiaConfig() {
             "https://integrate.api.nvidia.com/v1",
             "NVIDIA_API_KEY",
             "",
-            "meta/llama-3.3-70b-instruct",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
             {},
             true,
             false,
