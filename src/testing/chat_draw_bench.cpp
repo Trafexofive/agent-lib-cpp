@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "inkcell/surface.hpp"
-#include "src/core/compaction.hpp"
+#include "src/economy/compaction.hpp"
 #include "src/ui/chat/chat_footer.hpp"
 #include "src/ui/chat/chat_view.hpp"
 

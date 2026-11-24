@@ -127,6 +127,7 @@ static std::unique_ptr<Agent> makeNoopAgent() {
 void test_AC14_provider_not_hardcoded() {
     TEST("AC14 saveSession uses config_.provider (not hardcoded \"deepseek\")");
     auto agent = makeAgent("groq", "llama-3.3-70b-versatile");
+    agent->seedUserPrompt("user message");
     agent->saveSession("ac14-test");
 
     auto session = agent->sessionMgr().load("ac14-test");
@@ -142,6 +143,7 @@ void test_AC14_provider_not_hardcoded() {
 void test_AC04_created_preserved() {
     TEST("AC04 saveSession preserves `created` timestamp on subsequent saves");
     auto agent = makeAgent("deepseek", "deepseek-chat");
+    agent->seedUserPrompt("initial message");
     agent->saveSession("ac04-test");
     auto firstSave = agent->sessionMgr().load("ac04-test");
     std::string originalCreated = firstSave.created;
@@ -150,6 +152,7 @@ void test_AC04_created_preserved() {
     // Sleep a moment so any timestamp regeneration would visibly differ.
     std::this_thread::sleep_for(std::chrono::milliseconds(1100));
 
+    agent->seedUserPrompt("second message");
     agent->saveSession("ac04-test");
     auto secondSave = agent->sessionMgr().load("ac04-test");
     CHECK(secondSave.created == originalCreated,
@@ -192,6 +195,7 @@ void test_AC17_cwd_trace_dumps() {
     fs::path cwd = g_tmpDir / "ac17-cwd";
     fs::create_directories(cwd);
     fs::current_path(cwd);
+    ::setenv("CORTEX_DEV_CWD_COPIES", "1", 1);
 
     auto agent = makeNoopAgent();
     agent->setRaw(true);
@@ -201,6 +205,7 @@ void test_AC17_cwd_trace_dumps() {
     CHECK(fs::exists(cwd / "raw.md"), "raw.md should be written to CWD");
     CHECK(fs::exists(cwd / "iterations.md"), "iterations.md should be written to CWD");
 
+    ::unsetenv("CORTEX_DEV_CWD_COPIES");
     fs::current_path(oldCwd);
     PASS();
 }

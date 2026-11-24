@@ -2,7 +2,7 @@
 #include <iostream>
 #include <string>
 
-#include "src/core/agent_catalog.hpp"
+#include "src/manifest/agent_catalog.hpp"
 
 using namespace cortex::mk3::catalog;
 

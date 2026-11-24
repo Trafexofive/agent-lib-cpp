@@ -10,7 +10,7 @@
 
 #include "src/cli/list_picker.hpp"
 #include "src/cli/options.hpp"
-#include "src/core/agent_catalog.hpp"
+#include "src/manifest/agent_catalog.hpp"
 #include "src/session/controller.hpp"
 #include "src/session/manager.hpp"
 #include "src/ui/model/ui_prefs.hpp"

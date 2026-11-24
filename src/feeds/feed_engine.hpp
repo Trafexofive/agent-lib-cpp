@@ -16,7 +16,7 @@
 #include <thread>
 #include <vector>
 
-#include "../core/mini_yaml.hpp"
+#include "../manifest/mini_yaml.hpp"
 #include "../utils/process.hpp"
 #include "feed.hpp"
 

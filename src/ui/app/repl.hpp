@@ -15,7 +15,7 @@
 
 #include "inkcell/app.hpp"
 #include "src/core/agent.hpp"
-#include "src/core/manifest_loader.hpp"
+#include "src/manifest/manifest_loader.hpp"
 #include "src/session/controller.hpp"
 #include "src/ui/app/agent_launcher.hpp"
 #include "src/ui/app/agent_turn.hpp"

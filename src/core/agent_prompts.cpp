@@ -5,11 +5,11 @@
 #include "agent.hpp"
 #include "agent_xml.hpp"
 #include "agent_run_helpers.hpp"
-#include "compaction.hpp"
+#include "../economy/compaction.hpp"
 
 #include <algorithm>
 #include <chrono>
-#include "manifest_loader.hpp"
+#include "../manifest/manifest_loader.hpp"
 
 #include <filesystem>
 #include <fstream>

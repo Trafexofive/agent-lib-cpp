@@ -195,6 +195,8 @@ void test_state_checkpoint_roundtrips_context() {
     auto a = makeAgent();
     a->contextPin(pinnedPath.string(), false);
     a->contextPeek(peekPath.string(), 3, false);
+    a->seedUserPrompt("hello checkpoint");
+    a->saveSession(session);
     a->saveStateCheckpoint(session);
 
     auto b = makeAgent();
@@ -218,6 +220,8 @@ void test_state_checkpoint_roundtrips_subagent_context() {
     childOwner->contextPin(path.string(), false);
     auto child = std::shared_ptr<Agent>(childOwner.release());
     parent->addSubAgent(child);
+    parent->seedUserPrompt("hello subagent checkpoint");
+    parent->saveSession(session);
     parent->saveStateCheckpoint(session);
 
     auto restoredParent = makeAgent();
@@ -290,6 +294,7 @@ int main() {
     fs::create_directories(g_tmpDir);
 
     ::setenv("HOME", g_tmpDir.string().c_str(), 1);
+    ::unsetenv("XDG_DATA_HOME");
 
     test_pin_basic();
     test_pin_same_path_two_forms();

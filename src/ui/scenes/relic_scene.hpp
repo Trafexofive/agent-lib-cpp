@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "base_scene.hpp"
-#include "src/core/mini_yaml.hpp"
+#include "src/manifest/mini_yaml.hpp"
 #include "src/ui/chat/chat_view.hpp"
 #include "src/ui/components/cmd_palette.hpp"
 #include "src/ui/model/ui_prefs.hpp"

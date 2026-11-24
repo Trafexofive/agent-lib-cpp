@@ -4,7 +4,7 @@
 #include <fstream>
 
 #include "agent.hpp"
-#include "manifest_loader.hpp"
+#include "../manifest/manifest_loader.hpp"
 
 namespace cortex::mk3 {
 

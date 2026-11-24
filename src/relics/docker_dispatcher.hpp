@@ -7,7 +7,7 @@
 #include <curl/curl.h>
 #include <json/json.h>
 
-#include "../core/mini_yaml.hpp"
+#include "../manifest/mini_yaml.hpp"
 #include "../utils/process.hpp"
 #include <unistd.h>
 

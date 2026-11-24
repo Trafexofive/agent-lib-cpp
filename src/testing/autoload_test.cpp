@@ -15,7 +15,7 @@
 #include <string>
 
 #include "src/core/agent.hpp"
-#include "src/core/manifest_autoload.hpp"
+#include "src/manifest/manifest_autoload.hpp"
 #include "src/providers/factory.hpp"
 
 using namespace cortex::mk3;

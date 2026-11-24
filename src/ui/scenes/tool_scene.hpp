@@ -28,7 +28,7 @@
 #include "inkcell/widgets/containers/scroll_view.hpp"
 
 #include "base_scene.hpp"
-#include "src/core/manifest_loader.hpp"
+#include "src/manifest/manifest_loader.hpp"
 #include "src/tools/dispatch.hpp"
 #include "src/tools/registry.hpp"
 #include "src/ui/chat/chat_io.hpp"

@@ -16,7 +16,7 @@
 #include "../providers/factory.hpp"
 #include "../relics/docker_dispatcher.hpp"
 #include "../workflows/workflow_engine.hpp"
-#include "agent.hpp"
+#include "../core/agent.hpp"
 #include "manifest_loader.hpp"
 
 namespace cortex::mk3 {

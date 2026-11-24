@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "src/core/agent.hpp"
-#include "src/core/manifest_loader.hpp"
+#include "src/manifest/manifest_loader.hpp"
 #include "src/providers/factory.hpp"
 #include "src/ui/bridge/agent_bridge.hpp"
 

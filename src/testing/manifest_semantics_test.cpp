@@ -12,8 +12,8 @@
 #include <string>
 
 #include "src/core/agent.hpp"
-#include "src/core/compaction.hpp"
-#include "src/core/manifest_loader.hpp"
+#include "src/economy/compaction.hpp"
+#include "src/manifest/manifest_loader.hpp"
 #include "src/core/sandbox_launcher.hpp"
 #include "src/providers/factory.hpp"
 #include "src/sandbox/policy.hpp"

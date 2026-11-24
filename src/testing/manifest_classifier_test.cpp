@@ -7,7 +7,7 @@
 #include <iostream>
 #include <string>
 
-#include "src/core/manifest_loader.hpp"
+#include "src/manifest/manifest_loader.hpp"
 
 using cortex::mk3::ManifestLoader;
 

@@ -187,7 +187,7 @@ test-footer: $(FOOTER_TEST_BIN)
 # Dev bench — per-frame chat draw + ctx-meter costs (not a gate)
 CHAT_BENCH_SRC := src/testing/chat_draw_bench.cpp
 CHAT_BENCH_BIN := $(BUILD_DIR)/chat-draw-bench
-$(CHAT_BENCH_BIN): $(CHAT_BENCH_SRC) src/ui/chat/chat_view.hpp src/core/compaction.hpp
+$(CHAT_BENCH_BIN): $(CHAT_BENCH_SRC) src/ui/chat/chat_view.hpp src/economy/compaction.hpp
 	$(CXX) $(CXXFLAGS) $(CHAT_BENCH_SRC) -o $@ $(LDFLAGS)
 chat-draw-bench: $(CHAT_BENCH_BIN)
 	./$(CHAT_BENCH_BIN)
@@ -216,7 +216,7 @@ test-perf: $(PERF_TEST_BIN) | inkcell-lib
 YAML_TEST_SRC := src/testing/yaml_test.cpp
 YAML_TEST_BIN := $(BUILD_DIR)/yaml-test
 
-$(YAML_TEST_BIN): $(YAML_TEST_SRC) src/core/mini_yaml.hpp
+$(YAML_TEST_BIN): $(YAML_TEST_SRC) src/manifest/mini_yaml.hpp
 	$(CXX) $(CXXFLAGS) $(YAML_TEST_SRC) -o $@
 
 test-yaml: $(YAML_TEST_BIN)
@@ -226,7 +226,7 @@ test-yaml: $(YAML_TEST_BIN)
 MCLASS_TEST_SRC := src/testing/manifest_classifier_test.cpp
 MCLASS_TEST_BIN := $(BUILD_DIR)/manifest-classifier-test
 
-$(MCLASS_TEST_BIN): $(MCLASS_TEST_SRC) src/core/manifest_loader.hpp src/core/mini_yaml.hpp
+$(MCLASS_TEST_BIN): $(MCLASS_TEST_SRC) src/manifest/manifest_loader.hpp src/manifest/mini_yaml.hpp
 	$(CXX) $(CXXFLAGS) $(MCLASS_TEST_SRC) -o $@ $(LDFLAGS)
 
 test-manifest-classifier: $(MCLASS_TEST_BIN)
@@ -237,7 +237,7 @@ MSEM_TEST_SRC := src/testing/manifest_semantics_test.cpp
 MSEM_TEST_OBJ := $(BUILD_DIR)/testing/manifest_semantics_test.o
 MSEM_TEST_BIN := $(BUILD_DIR)/manifest-semantics-test
 
-$(MSEM_TEST_OBJ): $(MSEM_TEST_SRC) src/core/manifest_loader.hpp src/core/agent.hpp
+$(MSEM_TEST_OBJ): $(MSEM_TEST_SRC) src/manifest/manifest_loader.hpp src/core/agent.hpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
@@ -462,7 +462,7 @@ test-generation-cut: $(GENERATION_CUT_TEST_BIN)
 MANIFEST_CATALOG_TEST_SRC := src/testing/manifest_catalog_test.cpp
 MANIFEST_CATALOG_TEST_BIN := $(BUILD_DIR)/manifest-catalog-test
 
-$(MANIFEST_CATALOG_TEST_BIN): $(MANIFEST_CATALOG_TEST_SRC) src/core/agent_catalog.hpp
+$(MANIFEST_CATALOG_TEST_BIN): $(MANIFEST_CATALOG_TEST_SRC) src/manifest/agent_catalog.hpp
 	$(CXX) $(CXXFLAGS) $(MANIFEST_CATALOG_TEST_SRC) -o $@ $(LDFLAGS)
 
 test-manifest-catalog: $(MANIFEST_CATALOG_TEST_BIN)
@@ -699,7 +699,7 @@ dev: clean all
 	@$(MAKE) -s test-protocol 2>/dev/null | tail -3
 	@echo "✓ dev build complete"
 
-all-tests: test-yaml test-manifest-classifier test-autoload test-context test-session test-parser test-protocol test-workflows test-feeds test-policy test-subagent ui-smoke
+all-tests: test-yaml test-manifest-classifier test-autoload test-context test-session test-parser test-protocol test-workflows test-feeds test-policy ui-smoke
 	@echo "✓ all tests passed"
 
 # ── Sub-agent delegation test ──

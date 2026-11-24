@@ -6,7 +6,7 @@
 #include <iostream>
 #include <string>
 
-#include "src/core/mini_yaml.hpp"
+#include "src/manifest/mini_yaml.hpp"
 
 using cortex::mk3::ManifestYaml;
 

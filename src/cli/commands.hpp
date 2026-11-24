@@ -7,7 +7,7 @@
 
 #include "src/cli/options.hpp"
 #include "src/cli/session.hpp"
-#include "src/core/agent_catalog.hpp"
+#include "src/manifest/agent_catalog.hpp"
 #include "src/providers/factory.hpp"
 #include "src/session/manager.hpp"
 

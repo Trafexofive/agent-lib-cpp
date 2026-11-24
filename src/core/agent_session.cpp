@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 #include "agent.hpp"
-#include "agent_catalog.hpp"
+#include "../manifest/agent_catalog.hpp"
 #include "../session/manager.hpp"
 
 namespace fs = std::filesystem;

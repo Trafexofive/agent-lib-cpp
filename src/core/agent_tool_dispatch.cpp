@@ -13,7 +13,7 @@
 #include "../utils/process.hpp"
 #include "agent.hpp"
 #include "dispatch.hpp"
-#include "manifest_loader.hpp"
+#include "../manifest/manifest_loader.hpp"
 
 namespace cortex::mk3 {
 

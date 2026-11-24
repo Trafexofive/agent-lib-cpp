@@ -6,7 +6,7 @@
 #include <string>
 
 #include "base_scene.hpp"
-#include "src/core/agent_catalog.hpp"
+#include "src/manifest/agent_catalog.hpp"
 #include "src/ui/components/cmd_palette.hpp"
 #include "src/ui/components/workflow_canvas.hpp"
 #include "src/ui/components/workflow_rail.hpp"

@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "types.hpp"
+#include "../core/types.hpp"
 
 namespace cortex {
 namespace mk3 {

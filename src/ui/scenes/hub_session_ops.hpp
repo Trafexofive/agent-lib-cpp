@@ -9,7 +9,7 @@
 
 #include <json/json.h>
 
-#include "src/core/agent_catalog.hpp"
+#include "src/manifest/agent_catalog.hpp"
 #include "src/providers/factory.hpp"
 #include "src/tools/dispatch.hpp"
 

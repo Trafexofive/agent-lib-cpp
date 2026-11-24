@@ -3,7 +3,7 @@
 #include "src/core/agent_run_helpers.hpp"
 #include "src/core/agent_harness.hpp"
 #include "src/core/turn_emitter.hpp"
-#include "src/core/manifest_loader.hpp"
+#include "src/manifest/manifest_loader.hpp"
 #include "src/core/dispatch.hpp"
 
 #include "../feeds/feed_engine.hpp"

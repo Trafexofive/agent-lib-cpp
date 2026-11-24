@@ -14,7 +14,7 @@
 #include <unistd.h>
 #include <vector>
 
-#include "src/core/agent_catalog.hpp"
+#include "src/manifest/agent_catalog.hpp"
 #include "src/session/controller.hpp"
 #include "src/session/manager.hpp"
 

@@ -20,8 +20,8 @@
 #include <vector>
 
 #include "../core/agent.hpp"
-#include "../core/agent_catalog.hpp"
-#include "../core/compaction.hpp"
+#include "../manifest/agent_catalog.hpp"
+#include "../economy/compaction.hpp"
 #include "../core/types.hpp"
 #include "../feeds/feed_engine.hpp"
 #include "../providers/factory.hpp"

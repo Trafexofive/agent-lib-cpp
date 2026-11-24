@@ -18,7 +18,7 @@
 #include <vector>
 
 #include "mini_yaml.hpp"
-#include "types.hpp"
+#include "../core/types.hpp"
 
 namespace cortex {
 namespace mk3 {
