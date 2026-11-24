@@ -64,10 +64,12 @@ void test_dashboard_scene() {
                   rendered.find("Settings") != std::string::npos,
               "dashboard renders a hub pill at " + std::to_string(size.w) + "x" +
                   std::to_string(size.h));
-        // Home absorbs former Harness/Runtime peers
-        check(rendered.find("HARNESS") != std::string::npos ||
-                  rendered.find("RUNTIME") != std::string::npos,
-              "home surfaces harness/runtime at " + std::to_string(size.w) + "x" +
+        // Home action tiles (OPEN/NEW/SESS/REG) surface the primary actions
+        check(rendered.find("OPEN") != std::string::npos &&
+                  rendered.find("NEW") != std::string::npos &&
+                  rendered.find("SESS") != std::string::npos &&
+                  rendered.find("REG") != std::string::npos,
+              "home surfaces action tiles at " + std::to_string(size.w) + "x" +
                   std::to_string(size.h));
     }
 
