@@ -28,16 +28,30 @@ inline void MainScene::drawAppBar(inkcell::Surface& surface, inkcell::Rect page,
                  "  ·  " + std::string(model::dashboardSectionName(model_->dashboard.section)),
                  sec);
 
-    std::string right = activeName() + "  ·  " + nonempty(cfg_.provider, model_->agentProvider) +
-                        "/" + nonempty(cfg_.model, model_->agentModel) + "  ·  " +
-                        layout::densityName(tier);
-    // Prefer live identity
-    right = activeName() + "  ·  " + nonempty(model_->agentProvider, nonempty(cfg_.provider, "?")) +
-            "/" + nonempty(model_->agentModel, nonempty(cfg_.model, "?")) + "  ·  " +
-            layout::densityName(tier);
-    int rw = inkcell::text::display_width(right);
-    surface.text({std::max(page.x, page.right() - rw), page.y}, right,
-                 theme::dim().with_bg(bar.bg));
+    // Right-hand identity block. It is right-aligned, so it MUST be measured
+    // against the space left of the brand. The previous version aligned to
+    // page.right() unconditionally: on a narrow page that x landed inside the
+    // brand and printed through it (the CORTEX/builtin-agent collision). It
+    // also computed the same string twice, discarding the first result.
+    const std::string section =
+        "  ·  " + std::string(model::dashboardSectionName(model_->dashboard.section));
+    const int leftW = inkcell::text::display_width("CORTEX MK3") +
+                      inkcell::text::display_width(section) + 2;
+    const int avail = page.w - leftW - 1;
+
+    const std::string agent = activeName();
+    const std::string provModel =
+        nonempty(model_->agentProvider, nonempty(cfg_.provider, "?")) + "/" +
+        nonempty(model_->agentModel, nonempty(cfg_.model, "?"));
+    // Shed segments cheapest-first: density, then agent name, then the pair.
+    std::string right = agent + "  ·  " + provModel + "  ·  " + layout::densityName(tier);
+    if (inkcell::text::display_width(right) > avail) right = agent + "  ·  " + provModel;
+    if (inkcell::text::display_width(right) > avail) right = provModel;
+    if (avail > 0) {
+        right = inkcell::text::truncate(right, avail);
+        const int rw = inkcell::text::display_width(right);
+        surface.text({page.right() - rw, page.y}, right, theme::dim().with_bg(bar.bg));
+    }
 
     std::string sub;
     if (!model_->launchError.empty()) {
@@ -184,7 +198,12 @@ inline void MainScene::drawHome(inkcell::Surface& surface, inkcell::Rect frame) 
         }
     }
 
+    // Clamp the info strip so it can never occupy the footer row. On short
+    // frames (frame.bottom() - 3 <= y + 1) the computed y landed on
+    // frame.bottom() - 1 and printed straight through the key-hint line, which
+    // is where the garbled "sessionslib-cpp" collision came from at 80x24.
     y = std::max(y + 1, frame.bottom() - 3);
+    if (y > frame.bottom() - 2) y = frame.bottom() - 2;
     if (y < frame.bottom()) {
         char buf[1024] = {0};
         std::string cwd = (::getcwd(buf, sizeof(buf) - 1)) ? buf : ".";
@@ -203,7 +222,9 @@ inline void MainScene::drawHome(inkcell::Surface& surface, inkcell::Rect frame) 
     }
     if (frame.bottom() - 1 >= frame.y)
         surface.text({frame.x, frame.bottom() - 1},
-                     "j/k move  ·  ↵ act  ·  n new  ·  / sessions",
+                     inkcell::text::truncate(
+                         "j/k move  ·  ↵ act  ·  n new  ·  / sessions",
+                         frame.w),
                      theme::italic_dim());
 }
 
@@ -1054,13 +1075,25 @@ inline void MainScene::drawSettings(inkcell::Surface& surface, inkcell::Rect fra
         if (on) labSt.bold = true;
         surface.text({line.x + 2, line.y},
                      inkcell::text::truncate(sr.label ? sr.label : "?", 18), labSt);
-        std::string val = valueFor(sr.opt);
-        if (settingsIsCarousel(sr.opt) && on) val = "◂ " + val + " ▸";
-        int vw = inkcell::text::display_width(val);
-        auto valSt = (on ? theme::bright() : theme::text()).with_bg(bg.bg);
-        if (on) valSt.bold = true;
-        surface.text({std::max(line.x + 22, line.right() - vw - 10), line.y},
-                     inkcell::text::truncate(val, line.w - 24), valSt);
+        if (settingsIsToggle(sr.opt)) {
+            // Calendar settings-page treatment: boolean rows are a capsule
+            // (OK / KO), not an ON / OFF string. Green reads as live, muted as
+            // off, and the focused row gets weight instead of a second marker.
+            const bool isOn = valueFor(sr.opt) == "ON";
+            const std::string cap = isOn ? " OK " : " KO ";
+            auto capSt = (isOn ? theme::green() : theme::muted()).with_bg(bg.bg);
+            if (on) capSt.bold = true;
+            const int cw = inkcell::text::display_width(cap);
+            surface.text({line.right() - cw - 10, line.y}, cap, capSt);
+        } else {
+            std::string val = valueFor(sr.opt);
+            if (settingsIsCarousel(sr.opt) && on) val = "◂ " + val + " ▸";
+            int vw = inkcell::text::display_width(val);
+            auto valSt = (on ? theme::bright() : theme::text()).with_bg(bg.bg);
+            if (on) valSt.bold = true;
+            surface.text({std::max(line.x + 22, line.right() - vw - 10), line.y},
+                         inkcell::text::truncate(val, line.w - 24), valSt);
+        }
         auto bindSt = theme::italic_dim().with_bg(bg.bg);
         const char* bh = settingsBindHint(sr.opt);
         int bw = inkcell::text::display_width(bh);

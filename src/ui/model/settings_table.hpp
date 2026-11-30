@@ -119,6 +119,27 @@ inline bool settingsIsCarousel(SettingsOpt o) {
     }
 }
 
+// Boolean-style row. Rendered as an OK / KO capsule (calendar settings
+// page language) instead of a right-aligned ON / OFF value string.
+inline bool settingsIsToggle(SettingsOpt o) {
+    switch (o) {
+        case SettingsOpt::Field:
+        case SettingsOpt::Thoughts:
+        case SettingsOpt::Truncate:
+        case SettingsOpt::Raw:
+        case SettingsOpt::ChatField:
+        case SettingsOpt::AutoFollow:
+        case SettingsOpt::Zen:
+        case SettingsOpt::NavPill:
+        case SettingsOpt::RememberCwd:
+        case SettingsOpt::KeepLive:
+        case SettingsOpt::DevMode:
+            return true;
+        default:
+            return false;
+    }
+}
+
 inline const char* settingsBindHint(SettingsOpt o) {
     if (o == SettingsOpt::Cwd) return "e edit";
     if (settingsIsCarousel(o)) return "← →";
