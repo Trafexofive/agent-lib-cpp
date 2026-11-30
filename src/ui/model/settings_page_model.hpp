@@ -61,6 +61,7 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
     // store and no autosave: ui_prefs stays the single source of truth, and
     // settings write through the ShellModel bindings.
     p.title("WORKSPACE SETTINGS").config_path(settingsWidgetPath()).auto_save(false);
+    p.focus_sidebar(true);
 
     // ── LOOK ───────────────────────────────────────────────────────────────
     p.add_bool("LOOK", "look.hub_field", "Hub Field",

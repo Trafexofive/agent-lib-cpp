@@ -246,25 +246,17 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
         }
 
         if (dash.section == model::DashboardSection::Settings) {
-            // Cabinet list: j/k step focusable rows only (headers skipped).
-            if (!model::settingsRowFocusable(dash.settingsFocus))
-                dash.settingsFocus = model::settingsFirstFocus();
-            if (up) {
-                dash.settingsFocus = model::settingsStep(dash.settingsFocus, -1);
-                return true;
+            // The SettingsPage widget owns selection, editing, search and
+            // modals. Cortex used to keep a parallel settingsFocus /
+            // nudgeSetting path here; it wrote state the widget never read, so
+            // the two drifted. One owner: hand the event to the widget.
+            if (!model_->settingsPageReady) {
+                model::initSettingsPage(model_->settingsPage, *model_);
+                model_->settingsPageReady = true;
             }
-            if (down) {
-                dash.settingsFocus = model::settingsStep(dash.settingsFocus, +1);
-                return true;
-            }
-            if (left) {
-                nudgeSetting(-1);
-                return true;
-            }
-            if (right || event.code == KeyCode::Enter) {
-                nudgeSetting(+1);
-                return true;
-            }
+            // SettingsPage already accepts hjkl alongside arrows, so there
+            // is no translating layer here: one owner, one dialect.
+            return model_->settingsPage.on_key(event);
         } else {
             if (up) {
                 if (dash.section == model::DashboardSection::Home) dash.moveHome(-1);
@@ -306,17 +298,16 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
         }
         model_->cmdPalette.clearLeader();
 
-        // Settings hot-numbers: 0 field off · 1-7 pick shader (no on-screen list)
+        // Field hot-numbers are global shortcuts, not settings-cursor writes.
+        // (They used to reset dash.settingsFocus, which the widget ignores.)
         if (dash.section == model::DashboardSection::Settings && event.ch >= '0' &&
             event.ch <= '9') {
             int d = event.ch - '0';
             if (d == 0) {
                 gfx::setFieldEnabled(false);
-                dash.settingsFocus = model::settingsFirstFocus();
             } else if (d >= 1 && d <= gfx::fieldCount()) {
                 gfx::setFieldEnabled(true);
                 gfx::setFieldIndex(d - 1);
-                dash.settingsFocus = model::settingsFirstFocus();
             }
             persistUiPrefs(*model_);
             return true;
