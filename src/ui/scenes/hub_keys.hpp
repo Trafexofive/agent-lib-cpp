@@ -116,13 +116,18 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
     // Settings section unreachable by keyboard. (Same rule the calendar
     // shell documents: "never hijack Tab to highlight the nav pill".)
     // ctrl-j / ctrl-k still move the dock cursor directly.
+    // Tab cycles CONTENT focus only. It must never move the section cursor
+    // (ctrl-j / ctrl-k own the dock) and must never park focus on the pill:
+    // while focus was Dock, the section keys below were unreachable, which is
+    // why Settings felt untabbable. Forcing Content here is the whole fix.
     if (event.code == KeyCode::Tab) {
-        // Nothing may eat Tab. It walks sections unconditionally, so every
-        // section (Settings included) is reachable without knowing secret
-        // keys. The manifest canvas used to swallow Tab to toggle canvas
-        // focus, which left the operator stuck on Manifests.
         dash.focus = model::DashboardFocus::Content;
-        dash.moveNavigation(event.shift() ? -1 : 1);
+        if (dash.section == model::DashboardSection::Manifests && workflowSelectionActive()) {
+            dash.wfCanvasFocus = !dash.wfCanvasFocus;
+            dash.flashNotice(dash.wfCanvasFocus ? "canvas focus · hjkl pan · [] node"
+                                                : "list focus");
+            return true;
+        }
         return true;
     }
 

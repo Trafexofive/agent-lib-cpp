@@ -128,8 +128,8 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
     if (dockFocused) {
         auto edge = shell.with_fg(Tp.borderFocus);
         edge.bold = true;
-        s.text({box.x, box.y}, "â", edge);              // ▌
-        s.text({box.right() - 1, box.y}, "â", edge);    // ▐
+        s.text({box.x, box.y}, "\xe2\x96\x8c", edge);              // ▌
+        s.text({box.right() - 1, box.y}, "\xe2\x96\x90", edge);    // ▐
     }
 
     const int cx0 = box.x + 1;
@@ -169,7 +169,7 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
     s.fill({drawThumbX, cyLabel, drawThumbW, 1}, " ", thumbSt);
 
     std::string bar;
-    for (int i = 0; i < drawThumbW; ++i) bar += "â";  // ▀
+    for (int i = 0; i < drawThumbW; ++i) bar += "\xe2\x96\x80";  // ▀
     auto trackSt = inkcell::Style::normal().with_bg(Tp.shellBg).with_fg(Tp.thumb);
     s.text({drawThumbX, box.y + 2}, bar, trackSt);
 

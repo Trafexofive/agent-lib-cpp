@@ -14,6 +14,7 @@
 // Rows still pending a binding are listed in kSettingsPendingRows so the
 // port is honest about its own coverage instead of silently dropping them.
 
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,15 @@ inline const std::vector<std::string>& kSettingsPendingRows() {
     return rows;
 }
 
+// Separate store for the widget (its own YAML schema). Never ui.json.
+inline std::string settingsWidgetPath() {
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && xdg[0])
+        return std::string(xdg) + "/cortex-mk3/settings.yml";
+    if (const char* home = std::getenv("HOME"); home && home[0])
+        return std::string(home) + "/.config/cortex-mk3/settings.yml";
+    return "/tmp/cortex-mk3-settings.yml";
+}
+
 inline std::vector<std::string> bodyModeNames() {
     return {"Json", "Yaml", "Raw"};
 }
@@ -45,7 +55,12 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
     using inkcell::widgets::SettingsPage;
     (void)sizeof(SettingsPage);
 
-    p.title("WORKSPACE SETTINGS").config_path(uiPrefsPath()).auto_save(true);
+    // Deliberately NOT uiPrefsPath(). Cortex persists UI state itself in
+    // ui.json (ui_prefs.hpp); letting a second writer own the same file is how
+    // zen_mode got flipped on and the app bar vanished. The widget gets its own
+    // store and no autosave: ui_prefs stays the single source of truth, and
+    // settings write through the ShellModel bindings.
+    p.title("WORKSPACE SETTINGS").config_path(settingsWidgetPath()).auto_save(false);
 
     // ── LOOK ───────────────────────────────────────────────────────────────
     p.add_bool("LOOK", "look.hub_field", "Hub Field",
