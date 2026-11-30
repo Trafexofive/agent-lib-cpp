@@ -44,7 +44,14 @@ inline void MainScene::drawAppBar(inkcell::Surface& surface, inkcell::Rect page,
         nonempty(model_->agentProvider, nonempty(cfg_.provider, "?")) + "/" +
         nonempty(model_->agentModel, nonempty(cfg_.model, "?"));
     // Shed segments cheapest-first: density, then agent name, then the pair.
-    std::string right = agent + "  ·  " + provModel + "  ·  " + layout::densityName(tier);
+    auto fpsTag = [&]() -> std::string {
+        if (!model_->uiDevMode || model_->devFps <= 0.0f) return std::string();
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), "%.0ffps %dms", model_->devFps, model_->devFrameMs);
+        return std::string("  ·  ") + buf;
+    };
+    std::string right = agent + "  ·  " + provModel + "  ·  " +
+                        layout::densityName(tier) + fpsTag();
     if (inkcell::text::display_width(right) > avail) right = agent + "  ·  " + provModel;
     if (inkcell::text::display_width(right) > avail) right = provModel;
     if (avail > 0) {

@@ -150,6 +150,11 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
                                  const std::shared_ptr<ShellModel>& model,
                                  TickHook extra = {}) {
     app.engine().input_poll_ms(33).wake_fd(bridge.wakeFd()).on_wake([]() {});
+    // Frame profiler -> model. Cheap (two stores); no redraw requested.
+    app.engine().on_frame_end([model](const inkcell::FrameStats& fs) {
+        model->devFps = fs.fps;
+        model->devFrameMs = fs.frame_ms;
+    });
     // Idle-skip is legal only if live chrome marks. Field / palette / notice
     // used to freeze after the first present (one key → one frame → still).
     app.engine().skip_idle_draw(true);

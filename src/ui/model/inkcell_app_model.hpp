@@ -121,6 +121,10 @@ struct ShellModel : TimelineStore {
     bool globalSessions = false;
     // Settings · DEV MODE — gates debug slash cmds (/export-dump, /dump-prompt…).
     bool uiDevMode = false;
+    // Frame profiler snapshot (engine on_frame_end). Shown in the app bar only
+    // under DEV MODE so the loop's cost is measurable instead of felt.
+    float devFps = 0.0f;
+    int devFrameMs = 0;
     // When true, long block bodies are capped (pi-like truncation) with a
     // "… N more lines" note. Toggle via /truncate or CLI --[no-]truncate.
     bool truncateBodies = false;
