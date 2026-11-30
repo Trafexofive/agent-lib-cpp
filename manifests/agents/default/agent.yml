@@ -9,21 +9,21 @@ tags: [agent, launchable, prod]
 
 cognitive_engine:
   primary:
-    provider: x-ai
-    model: grok-4.6
+    provider: openrouter
+    model: openrouter/free
     parameters:
       temperature: 0.80
       max_tokens: 65536
     thinking: true # enables provider test-time compute / reasoning tokens
     thinking_level: minimal
-  fallback:
-    provider: opencode-go
-    model: minimax-m3
-    parameters:
-      temperature: 0.75
-      max_tokens: 65536
-    thinking: true # enables provider test-time compute / reasoning tokens
-    thinking_level: minimal
+  # fallback:
+  #   provider: opencode-go
+  #   model: minimax-m3
+  #   parameters:
+  #     temperature: 0.75
+  #     max_tokens: 65536
+  #   thinking: true # enables provider test-time compute / reasoning tokens
+  #   thinking_level: minimal
 
 context:
   harness: ../../harness/default.md
