@@ -3,6 +3,7 @@
 // Included at the bottom of main_scene.hpp after MainScene is complete.
 
 #include "src/ui/model/settings_table.hpp"
+#include "src/ui/model/settings_page_model.hpp"
 #include "src/ui/chat/chat_footer.hpp"
 #include <algorithm>
 #include <string>
@@ -973,147 +974,16 @@ inline void MainScene::drawSettings(inkcell::Surface& surface, inkcell::Rect fra
     using model::settingsBindHint;
     using model::settingsRowFocusable;
 
-    auto& dash = model_->dashboard;
-    if (!settingsRowFocusable(dash.settingsFocus))
-        dash.settingsFocus = model::settingsFirstFocus();
-
-    // Title
-    surface.text({frame.x, frame.y}, "SETTINGS", theme::bright());
-    surface.text({frame.x + 10, frame.y}, "cabinet", theme::italic_dim());
-
-    int y = frame.y + 2;
-    // Field preview strip (compact)
-    int previewH = std::min(4, std::max(2, frame.h / 8));
-    if (y + previewH + 6 < frame.bottom()) {
-        inkcell::Rect prev{frame.x, y, frame.w, previewH};
-        if (gfx::fieldEnabled()) {
-            gfx::drawFieldBg(surface, prev, gfx::themeVariantIndex(), gfx::nowSeconds());
-        } else {
-            surface.fill(prev, " ", theme::base_bg());
-        }
-        std::string tag = gfx::fieldEnabled()
-                              ? std::string("FIELD  ·  ") + gfx::activeFieldName()
-                              : std::string("FIELD  ·  OFF");
-        auto tagSt = theme::bright();
-        tagSt.bg = inkcell::Color::rgb(0, 0, 0);
-        surface.text({prev.x + 2, prev.y + previewH / 2},
-                     inkcell::text::truncate(tag, prev.w - 4), tagSt);
-        y = prev.bottom() + 1;
+    // Settings surface is the inkcell SettingsPage widget, as in the calendar
+    // daily-driver: sections, search, inline edit, confirm modals and YAML
+    // round-trip all live in the widget. Cortex only supplies the bindings
+    // (see src/ui/model/settings_page_model.hpp).
+    auto& page = model_->settingsPage;
+    if (!model_->settingsPageReady) {
+        model::initSettingsPage(page, *model_);
+        model_->settingsPageReady = true;
     }
-
-    const int listTop = y;
-    const int listBot = frame.bottom() - 1;
-    const int vis = std::max(1, listBot - listTop);
-
-    // Scroll so focus is visible
-    int focus = dash.settingsFocus;
-    if (focus >= dash.settingsScroll + vis) dash.settingsScroll = focus - vis + 1;
-    if (focus < dash.settingsScroll) dash.settingsScroll = focus;
-    if (dash.settingsScroll < 0) dash.settingsScroll = 0;
-    if (dash.settingsScroll > std::max(0, kSettingsRowN - vis))
-        dash.settingsScroll = std::max(0, kSettingsRowN - vis);
-
-    auto valueFor = [&](SettingsOpt o) -> std::string {
-        switch (o) {
-            case SettingsOpt::Theme: return upperCopy(theme::name());
-            case SettingsOpt::Field: return gfx::fieldEnabled() ? "ON" : "OFF";
-            case SettingsOpt::Shader:
-                return gfx::fieldEnabled() ? upperCopy(gfx::activeFieldName()) : std::string("—");
-            case SettingsOpt::Thoughts: return model_->showThoughts ? "ON" : "OFF";
-            case SettingsOpt::Truncate: return model_->truncateBodies ? "ON" : "OFF";
-            case SettingsOpt::InputFmt: return upperCopy(bodyRenderModeName(model_->actionBodyMode));
-            case SettingsOpt::OutputFmt: return upperCopy(bodyRenderModeName(model_->resultBodyMode));
-            case SettingsOpt::Raw: return model_->showRaw ? "ON" : "OFF";
-            case SettingsOpt::ChatField:
-                return model_->chatFieldEnabled
-                           ? (gfx::fieldEnabled() ? std::string("ON · ") + gfx::activeFieldName()
-                                                  : std::string("ON · hub off"))
-                           : "OFF";
-            case SettingsOpt::FooterPane:
-                return upperCopy(chat::footerPaneName(
-                    static_cast<chat::ChatFooterPane>(model_->chatFooterPane)));
-            case SettingsOpt::BodyView: {
-                static const char* kN[] = {"STREAM", "COMPACT"};
-                int b = model_->chatBodyMode;
-                if (b != 1) b = 0;
-                return kN[b];
-            }
-            case SettingsOpt::AutoFollow: return model_->autoFollowLive ? "ON" : "OFF";
-            case SettingsOpt::Zen: return model_->zenMode ? "ON" : "OFF";
-            case SettingsOpt::NavPill: return model_->navPillEnabled ? "ON" : "OFF";
-            case SettingsOpt::PillHide:
-                return model_->navPillHideMs <= 0
-                           ? "NEVER"
-                           : (std::to_string(model_->navPillHideMs / 1000) + "S");
-            case SettingsOpt::Cwd: {
-                if (model_->dashboard.cwdEditMode)
-                    return model_->dashboard.cwdEditBuffer + "█";
-                if (!model_->sessionCwd.empty()) return model_->sessionCwd;
-                char buf[1024] = {0};
-                if (getcwd(buf, sizeof(buf) - 1)) return buf;
-                return "—";
-            }
-            case SettingsOpt::RememberCwd: return model_->rememberLastCwd ? "ON" : "OFF";
-            case SettingsOpt::KeepLive: return model_->keepLiveOnCwdChange ? "ON" : "OFF";
-            case SettingsOpt::SessionScope: return model_->globalSessions ? "GLOBAL" : "PROJECT";
-            case SettingsOpt::DevMode: return model_->uiDevMode ? "ON" : "OFF";
-            default: return "?";
-        }
-    };
-
-    for (int row = 0; row < vis; ++row) {
-        int i = dash.settingsScroll + row;
-        if (i >= kSettingsRowN) break;
-        const auto& sr = kSettingsRows[i];
-        inkcell::Rect line{frame.x, listTop + row, frame.w, 1};
-        if (sr.kind == SettingsRowKind::Head) {
-            auto st = theme::violet();
-            st.bold = true;
-            surface.fill(line, " ", theme::base_bg());
-            surface.text({line.x + 1, line.y}, sr.head ? sr.head : "", st);
-            continue;
-        }
-        bool on = (i == focus);
-        auto bg = on ? theme::panel_3() : theme::panel_2();
-        surface.fill(line, " ", bg);
-        if (on)
-            surface.put({line.x, line.y}, "▌", theme::cyan().with_bg(bg.bg));
-        auto labSt = (on ? theme::bright() : theme::muted()).with_bg(bg.bg);
-        if (on) labSt.bold = true;
-        surface.text({line.x + 2, line.y},
-                     inkcell::text::truncate(sr.label ? sr.label : "?", 18), labSt);
-        if (settingsIsToggle(sr.opt)) {
-            // Calendar settings-page treatment: boolean rows are a capsule
-            // (OK / KO), not an ON / OFF string. Green reads as live, muted as
-            // off, and the focused row gets weight instead of a second marker.
-            const bool isOn = valueFor(sr.opt) == "ON";
-            const std::string cap = isOn ? " OK " : " KO ";
-            auto capSt = (isOn ? theme::green() : theme::muted()).with_bg(bg.bg);
-            if (on) capSt.bold = true;
-            const int cw = inkcell::text::display_width(cap);
-            surface.text({line.right() - cw - 10, line.y}, cap, capSt);
-        } else {
-            std::string val = valueFor(sr.opt);
-            if (settingsIsCarousel(sr.opt) && on) val = "◂ " + val + " ▸";
-            int vw = inkcell::text::display_width(val);
-            auto valSt = (on ? theme::bright() : theme::text()).with_bg(bg.bg);
-            if (on) valSt.bold = true;
-            surface.text({std::max(line.x + 22, line.right() - vw - 10), line.y},
-                         inkcell::text::truncate(val, line.w - 24), valSt);
-        }
-        auto bindSt = theme::italic_dim().with_bg(bg.bg);
-        const char* bh = settingsBindHint(sr.opt);
-        int bw = inkcell::text::display_width(bh);
-        surface.text({line.right() - bw - 1, line.y}, bh, bindSt);
-    }
-
-    if (listBot < frame.bottom()) {
-        surface.text({frame.x, listBot},
-                     inkcell::text::truncate(
-                         std::string("j/k move  ·  h/l or enter cycle  ·  ") + uiPrefsPath(),
-                         frame.w),
-                     theme::italic_dim());
-    }
+    page.draw(surface, frame, theme::activeInkcellTheme(), true);
 }
 
 

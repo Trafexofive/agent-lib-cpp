@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "inkcell/widgets/composite/settings_page.hpp"
 #include "inkcell/widgets/containers/scroll_view.hpp"
 #include "inkcell/widgets/textinput/textarea.hpp"
 #include "src/core/agent.hpp"
@@ -121,6 +122,10 @@ struct ShellModel : TimelineStore {
     bool globalSessions = false;
     // Settings · DEV MODE — gates debug slash cmds (/export-dump, /dump-prompt…).
     bool uiDevMode = false;
+    // Settings page (ported from inkcell examples/calendar). The widget owns
+    // layout/search/edit/modals; initSettingsPage() declares the bindings.
+    mutable inkcell::widgets::SettingsPage settingsPage;
+    bool settingsPageReady = false;
     // Frame profiler snapshot (engine on_frame_end). Shown in the app bar only
     // under DEV MODE so the loop's cost is measurable instead of felt.
     float devFps = 0.0f;
