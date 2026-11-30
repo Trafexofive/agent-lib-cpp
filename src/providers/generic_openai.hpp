@@ -45,6 +45,22 @@ struct OpenAIProviderConfig {
 
     std::string resolveApiKey() const {
         if (!apiKeyEnvVar.empty()) {
+            // OpenCode ships two distinct credentials: OPENCODE_API_KEY (Zen
+            // free tier) and OPENCODE_GO_API_KEY (Go subscription). The Go
+            // preset must prefer its own scoped key when both are exported,
+            // otherwise an expired/rotated Zen key shadows a healthy Go key.
+            auto envSet = [](const char* name) -> std::string {
+                const char* v = std::getenv(name);
+                return (v && v[0]) ? std::string(v) : std::string();
+            };
+            if (apiKeyEnvVar == "OPENCODE_GO_API_KEY") {
+                std::string goKey = envSet("OPENCODE_GO_API_KEY");
+                if (!goKey.empty())
+                    return goKey;
+                std::string legacy = envSet("OPENCODE_API_KEY");
+                if (!legacy.empty())
+                    return legacy;
+            }
             const char* env = std::getenv(apiKeyEnvVar.c_str());
             if (env && env[0])
                 return env;
@@ -444,7 +460,7 @@ inline OpenAIProviderConfig zenConfig() {
             "https://opencode.ai/zen/v1",
             "",
             "public",
-            "deepseek-v4-flash-free",
+            "deepseek-v4.1-flash-free",
             {
                 {"X-Title", "Cortex-MK3"},
                 {"HTTP-Referer", "https://github.com/Cortex-Prime-MK1"},
@@ -464,9 +480,9 @@ inline OpenAIProviderConfig zenConfig() {
 inline OpenAIProviderConfig opencodeGoConfig() {
     return {"opencode-go",
             "https://opencode.ai/zen/go/v1",
-            "OPENCODE_API_KEY",
+            "OPENCODE_GO_API_KEY",  // falls back to OPENCODE_API_KEY
             "",
-            "deepseek-v4-flash",
+            "deepseek-v4.1-flash",
             {
                 {"X-Title", "Cortex-MK3"},
                 {"HTTP-Referer", "https://github.com/Cortex-Prime-MK1"},

@@ -12,10 +12,20 @@
 #include <sstream>
 #include <thread>
 #include <unordered_map>
+#include <atomic>
 
 #include "../core/run_control.hpp"  // runIsActive / g_running
 
 namespace cortex::mk3::providers {
+
+static std::string generateOpenCodeSessionId() {
+    static std::atomic<uint64_t> counter{0};
+    auto now = std::chrono::steady_clock::now().time_since_epoch().count();
+    auto c = counter.fetch_add(1, std::memory_order_relaxed);
+    char buf[128];
+    snprintf(buf, sizeof(buf), "cortex-%llx-%llx", (unsigned long long)now, (unsigned long long)c);
+    return buf;
+}
 
 static bool sleepInterruptible(std::chrono::seconds total) {
     auto deadline = std::chrono::steady_clock::now() + total;
@@ -370,6 +380,10 @@ std::string GenericOpenAIClient::httpPost(const std::string& url, const Json::Va
         for (const auto& [k, v] : config_.extraHeaders) {
             std::string h = k + ": " + v;
             headers = curl_slist_append(headers, h.c_str());
+        }
+        if (config_.name == "opencode-go") {
+            std::string sess = "x-opencode-session: " + generateOpenCodeSessionId();
+            headers = curl_slist_append(headers, sess.c_str());
         }
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 
@@ -969,6 +983,10 @@ std::vector<ILlmProvider::ModelInfo> GenericOpenAIClient::listModels() {
     for (const auto& [k, v] : config_.extraHeaders) {
         std::string h = k + ": " + v;
         headers = curl_slist_append(headers, h.c_str());
+    }
+    if (config_.name == "opencode-go") {
+        std::string sess = "x-opencode-session: " + generateOpenCodeSessionId();
+        headers = curl_slist_append(headers, sess.c_str());
     }
     if (headers)
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
