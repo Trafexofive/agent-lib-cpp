@@ -965,15 +965,6 @@ inline void MainScene::drawWorkflows(inkcell::Surface& surface, inkcell::Rect fr
         drawWorkflowStage(surface, stage, *wfs[(size_t)sel], gfx::nowSeconds());
 }
 inline void MainScene::drawSettings(inkcell::Surface& surface, inkcell::Rect frame) const {
-    using model::kSettingsRows;
-    using model::kSettingsRowN;
-    using model::SettingsRowKind;
-    using model::SettingsOpt;
-    using model::settingsOptAt;
-    using model::settingsIsCarousel;
-    using model::settingsBindHint;
-    using model::settingsRowFocusable;
-
     // Settings surface is the inkcell SettingsPage widget, as in the calendar
     // daily-driver: sections, search, inline edit, confirm modals and YAML
     // round-trip all live in the widget. Cortex only supplies the bindings

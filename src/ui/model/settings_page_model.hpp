@@ -27,16 +27,6 @@
 
 namespace cortex::mk3::ui::model {
 
-// Rows that the old hand-rolled renderer showed but that are not yet wired to
-// the widget: they need a proper value list (theme ids, shader names) and a
-// setter rather than a raw int cast.
-inline const std::vector<std::string>& kSettingsPendingRows() {
-    static const std::vector<std::string> rows = {
-        "THEME", "FIELD SHADER", "FOOTER PANE", "CWD", "SESSION SCOPE",
-    };
-    return rows;
-}
-
 // Separate store for the widget (its own YAML schema). Never ui.json.
 inline std::string settingsWidgetPath() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && xdg[0])
@@ -71,6 +61,35 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
             gfx::setFieldEnabled(v.as_bool());
         });
 
+    p.add_enum("LOOK", "look.theme", "Theme",
+               {"Graphite", "Neon"},
+               theme::activeVariant == theme::Variant::Neon ? "Neon" : "Graphite")
+        .desc("Product palette across the hub and chat")
+        .on_change([](const inkcell::YamlValue& v) {
+            theme::set(v.as_string() == "Neon" ? theme::Variant::Neon
+                                              : theme::Variant::Graphite);
+        });
+    {
+        std::vector<std::string> shaderNames;
+        for (const auto& fs : gfx::fieldShaders()) shaderNames.push_back(fs.name);
+        if (shaderNames.empty()) shaderNames.push_back("none");
+        int cur = gfx::activeFieldIndex();
+        if (cur < 0 || cur >= static_cast<int>(shaderNames.size())) cur = 0;
+        p.add_enum("LOOK", "look.shader", "Field Shader", shaderNames,
+                   shaderNames[static_cast<size_t>(cur)])
+            .enabled_if([]() { return gfx::fieldEnabled(); })
+            .desc("Procedural backdrop rendered behind the hub")
+            .on_change([](const inkcell::YamlValue& v) {
+                const std::string want = v.as_string();
+                const auto& all = gfx::fieldShaders();
+                for (int i = 0; i < static_cast<int>(all.size()); ++i)
+                    if (want == all[static_cast<size_t>(i)].name) {
+                        gfx::setFieldIndex(i);
+                        break;
+                    }
+            });
+    }
+
     // ── CHAT ───────────────────────────────────────────────────────────────
     p.add_bool("CHAT", "chat.thoughts", "Thoughts", m.showThoughts)
         .bind(&m.showThoughts)
@@ -102,6 +121,18 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
     p.add_bool("CHAT", "chat.field_bg", "Chat Field Bg", m.chatFieldEnabled)
         .bind(&m.chatFieldEnabled)
         .desc("Animated backdrop inside the chat view");
+    p.add_enum("CHAT", "chat.footer_pane", "Footer Pane",
+               {"Live", "Session", "Engine"},
+               m.chatFooterPane == chat::ChatFooterPane::Session ? std::string("Session")
+               : m.chatFooterPane == chat::ChatFooterPane::Engine ? std::string("Engine")
+                                                                 : std::string("Live"))
+        .desc("Which pane the chat footer shows by default")
+        .on_change([&m](const inkcell::YamlValue& v) {
+            const std::string s2 = v.as_string();
+            m.chatFooterPane = s2 == "Session" ? chat::ChatFooterPane::Session
+                               : s2 == "Engine" ? chat::ChatFooterPane::Engine
+                                                : chat::ChatFooterPane::Live;
+        });
     p.add_bool("CHAT", "chat.live_follow", "Live Follow", m.autoFollowLive)
         .bind(&m.autoFollowLive)
         .desc("Stick to the streaming tail while a turn is live");
@@ -131,6 +162,17 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
         });
 
     // ── SESSION ────────────────────────────────────────────────────────────
+    p.add_path("SESSION", "session.cwd", "Working Directory", m.sessionCwd)
+        .bind(&m.sessionCwd)
+        .desc("Directory the agent operates in")
+        .on_change([&m](const inkcell::YamlValue& v) { m.sessionCwd = v.as_string(); });
+    p.add_enum("SESSION", "session.scope", "Session Scope",
+               {"Project", "Global"},
+               m.globalSessions ? "Global" : "Project")
+        .desc("Store sessions beside the project or in the global store")
+        .on_change([&m](const inkcell::YamlValue& v) {
+            m.globalSessions = v.as_string() == "Global";
+        });
     p.add_bool("SESSION", "session.remember_cwd", "Remember Cwd", m.rememberLastCwd)
         .bind(&m.rememberLastCwd)
         .desc("Reuse the previous working directory on launch");
