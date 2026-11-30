@@ -466,7 +466,7 @@ inline OpenAIProviderConfig zenConfig() {
                 {"HTTP-Referer", "https://github.com/Cortex-Prime-MK1"},
             },
             true,
-            true,
+            false,  // supportsTopK — opencode upstream rejects top_k
             "/chat/completions",
             "/models",
             "high",
@@ -488,7 +488,7 @@ inline OpenAIProviderConfig opencodeGoConfig() {
                 {"HTTP-Referer", "https://github.com/Cortex-Prime-MK1"},
             },
             true,
-            true,
+            false,  // supportsTopK — opencode upstream rejects top_k (unsupported_parameter)
             "/chat/completions",
             "/models",
             "high",

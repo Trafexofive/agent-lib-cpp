@@ -932,9 +932,18 @@ static int intMember(const Json::Value& root, const std::string& key) {
 }
 
 static int parseModelContextWindow(const Json::Value& m, int fallback) {
+    // Three catalog shapes in the wild:
+    //   context_length            — generic OpenAI-compatible listings
+    //   top_provider.context_length — OpenRouter
+    //   limit.context              — opencode / opencode-go (and v2 catalogs)
+    // Missing limit.context silently collapsed every opencode model to the
+    // fallback (64K), which made ctx-economy trigger at a fraction of the real
+    // window and quietly strangled long sessions.
     int context = intMember(m, "context_length");
     if (context <= 0 && m.isMember("top_provider") && m["top_provider"].isObject())
         context = intMember(m["top_provider"], "context_length");
+    if (context <= 0 && m.isMember("limit") && m["limit"].isObject())
+        context = intMember(m["limit"], "context");
     return context > 0 ? context : fallback;
 }
 
