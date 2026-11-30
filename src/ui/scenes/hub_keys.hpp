@@ -111,16 +111,18 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
         return true;
     }
 
-    // Tab toggles dock vs content focus
+    // Tab walks sections. It must NEVER park focus on the pill dock: the dock
+    // is navigation, not a focus target, and hijacking Tab there made the
+    // Settings section unreachable by keyboard. (Same rule the calendar
+    // shell documents: "never hijack Tab to highlight the nav pill".)
+    // ctrl-j / ctrl-k still move the dock cursor directly.
     if (event.code == KeyCode::Tab) {
-        if (dash.section == model::DashboardSection::Manifests && workflowSelectionActive()) {
-            dash.wfCanvasFocus = !dash.wfCanvasFocus;
-            dash.focus = model::DashboardFocus::Content;
-            dash.flashNotice(dash.wfCanvasFocus ? "canvas focus · hjkl pan · [] node"
-                                                : "list focus");
-            return true;
-        }
-        dash.toggleFocus();
+        // Nothing may eat Tab. It walks sections unconditionally, so every
+        // section (Settings included) is reachable without knowing secret
+        // keys. The manifest canvas used to swallow Tab to toggle canvas
+        // focus, which left the operator stuck on Manifests.
+        dash.focus = model::DashboardFocus::Content;
+        dash.moveNavigation(event.shift() ? -1 : 1);
         return true;
     }
 

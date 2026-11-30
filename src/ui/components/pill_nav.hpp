@@ -1,6 +1,15 @@
 #pragma once
-// Textured floating pill dock — 3-row rounded capsule + sliding thumb + ▀ track.
-// Restored from the denser design; 4-section IA + dock-focus ring kept.
+// Floating nav pill — ported from inkcell examples/calendar (calendar_shell
+// drawPillDock). Behaviour matches the calendar daily-driver:
+//
+//   · 3-row capsule, shell fill, optional focused corner ticks
+//   · width density Comfort -> Tight -> Keys, chosen by measured width
+//   · sliding thumb between previous/current with easeInOut
+//   · ▀ track under the thumb
+//   · per-segment key + label, label dropped in Keys density unless current
+//
+// Cortex keeps its own palette mapping so the pill tracks the product theme,
+// but the geometry, density ladder and animation are the calendar's.
 
 #include <algorithm>
 #include <cmath>
@@ -74,24 +83,25 @@ inline PillTheme pillTheme(bool dockFocused) {
     };
 }
 
-// Returns height used (3). bottomY is the last row of the dock.
 inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
-                        const std::vector<PillItem>& items, int current, int previous, float animT,
-                        bool dockFocused) {
+                        const std::vector<PillItem>& items, int current, int previous,
+                        float animT, bool dockFocused) {
     if (items.empty() || pageW < 12) return 0;
 
-    const PillTheme T = pillTheme(dockFocused);
+    const PillTheme Tp = pillTheme(dockFocused);
     const int dockH = 3;
     const int budget = std::max(8, pageW - 4);
+
+    // Density ladder: one space per side in every mode (calendar geometry).
     auto seg = [&](const PillItem& it, int mode, bool cur) {
         if (mode == 2 && !cur) return std::string(" ") + it.key + " ";
-        if (mode >= 1) return std::string(" ") + it.key + " " + it.label + " ";
-        return std::string("  ") + it.key + " " + it.label + "  ";
+        return std::string(" ") + it.key + " " + it.label + " ";
     };
     auto innerOf = [&](int mode) {
         int n = 0;
         for (int i = 0; i < static_cast<int>(items.size()); ++i)
-            n += inkcell::text::display_width(seg(items[static_cast<size_t>(i)], mode, i == current));
+            n += inkcell::text::display_width(
+                seg(items[static_cast<size_t>(i)], mode, i == current));
         return n;
     };
     int mode = 0;
@@ -101,30 +111,30 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
     std::vector<int> widths;
     int inner = 0;
     for (int i = 0; i < static_cast<int>(items.size()); ++i) {
-        int w = inkcell::text::display_width(seg(items[static_cast<size_t>(i)], mode, i == current));
+        const int w = inkcell::text::display_width(
+            seg(items[static_cast<size_t>(i)], mode, i == current));
         widths.push_back(w);
         inner += w;
     }
 
     int boxW = std::min(pageW - 2, inner + 4);
     if (boxW < 24) boxW = std::min(pageW - 2, 24);
-    int boxX = pageX + std::max(0, (pageW - boxW) / 2);
-    int boxY = bottomY - (dockH - 1);
-    inkcell::Rect box{boxX, boxY, boxW, dockH};
+    const int boxX = pageX + std::max(0, (pageW - boxW) / 2);
+    const int boxY = bottomY - (dockH - 1);
+    const inkcell::Rect box{boxX, boxY, boxW, dockH};
 
-    auto shell = inkcell::Style::normal().with_bg(T.shellBg).with_fg(T.border);
+    auto shell = inkcell::Style::normal().with_bg(Tp.shellBg).with_fg(Tp.border);
     s.fill(box, " ", shell);
-    s.box(box, inkcell::BorderStyle::Rounded, shell.with_fg(T.border));
-
-    // Focus glow on top edge
     if (dockFocused) {
-        for (int x = box.x + 2; x < box.right() - 2; ++x)
-            s.put({x, box.y}, "─", shell.with_fg(T.borderFocus));
+        auto edge = shell.with_fg(Tp.borderFocus);
+        edge.bold = true;
+        s.text({box.x, box.y}, "â", edge);              // ▌
+        s.text({box.right() - 1, box.y}, "â", edge);    // ▐
     }
 
-    int cx0 = box.x + 1;
-    int cyLabel = box.y + 1;
-    int contentW = box.w - 2;
+    const int cx0 = box.x + 1;
+    const int cyLabel = box.y + 1;
+    const int contentW = box.w - 2;
 
     struct SegGeom {
         int x0, w;
@@ -134,86 +144,76 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
     for (int w : widths) used += w;
     int cursor = cx0;
     if (used < contentW) cursor = cx0 + (contentW - used) / 2;
-    for (int i = 0; i < static_cast<int>(items.size()); ++i) {
-        geom.push_back({cursor, widths[static_cast<size_t>(i)]});
-        cursor += widths[static_cast<size_t>(i)];
+    for (size_t i = 0; i < items.size(); ++i) {
+        geom.push_back({cursor, widths[i]});
+        cursor += widths[i];
     }
 
-    float e = easeInOut(animT);
-    int ti = std::max(0, std::min(current, static_cast<int>(geom.size()) - 1));
+    const float e = easeInOut(animT);
+    const int ti = std::max(0, std::min(current, static_cast<int>(geom.size()) - 1));
     int thumbX = geom[static_cast<size_t>(ti)].x0;
     int thumbW = geom[static_cast<size_t>(ti)].w;
     if (previous >= 0 && previous < static_cast<int>(geom.size()) && animT < 1.f) {
-        int px = geom[static_cast<size_t>(previous)].x0;
-        int pw = geom[static_cast<size_t>(previous)].w;
+        const int px = geom[static_cast<size_t>(previous)].x0;
+        const int pw = geom[static_cast<size_t>(previous)].w;
         thumbX = static_cast<int>(std::lround(px + (thumbX - px) * e));
         thumbW = static_cast<int>(std::lround(pw + (thumbW - pw) * e));
     }
     if (thumbX < cx0) thumbX = cx0;
     if (thumbX + thumbW > cx0 + contentW) thumbW = std::max(1, cx0 + contentW - thumbX);
 
-    auto thumbSt = inkcell::Style::normal().with_bg(T.activeBg).with_fg(T.activeFg);
+    auto thumbSt = inkcell::Style::normal().with_bg(Tp.activeBg).with_fg(Tp.activeFg);
     thumbSt.bold = true;
-    s.fill({thumbX, cyLabel, thumbW, 1}, " ", thumbSt);
+    const int drawThumbX = std::min(cx0 + contentW - 1, thumbX + 1);
+    const int drawThumbW = std::min(thumbW, cx0 + contentW - drawThumbX);
+    s.fill({drawThumbX, cyLabel, drawThumbW, 1}, " ", thumbSt);
 
-    // Bottom track glow under thumb (texture)
     std::string bar;
-    for (int i = 0; i < thumbW; ++i) bar += "▀";
-    auto trackSt = inkcell::Style::normal().with_bg(T.shellBg).with_fg(T.thumb);
-    s.text({thumbX, box.y + 2}, bar, trackSt);
-    // restore corners
-    s.text({box.x, box.y + 2}, "╰", shell.with_fg(T.border));
-    s.text({box.right() - 1, box.y + 2}, "╯", shell.with_fg(T.border));
-    // side borders on label row
-    s.text({box.x, cyLabel}, "│", shell.with_fg(T.border));
-    s.text({box.right() - 1, cyLabel}, "│", shell.with_fg(T.border));
-    // top corners
-    s.text({box.x, box.y}, "╭", shell.with_fg(dockFocused ? T.borderFocus : T.border));
-    s.text({box.right() - 1, box.y}, "╮", shell.with_fg(dockFocused ? T.borderFocus : T.border));
+    for (int i = 0; i < drawThumbW; ++i) bar += "â";  // ▀
+    auto trackSt = inkcell::Style::normal().with_bg(Tp.shellBg).with_fg(Tp.thumb);
+    s.text({drawThumbX, box.y + 2}, bar, trackSt);
 
-    // Segment labels — key dim/cyan, label bold when active
-    for (int i = 0; i < static_cast<int>(items.size()); ++i) {
-        const auto& it = items[static_cast<size_t>(i)];
-        const auto& g = geom[static_cast<size_t>(i)];
-        bool on = (g.x0 + g.w / 2) >= thumbX && (g.x0 + g.w / 2) < thumbX + thumbW;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const auto& g = geom[i];
+        const bool on =
+            (g.x0 + g.w / 2) >= thumbX && (g.x0 + g.w / 2) < thumbX + thumbW;
 
-        // Draw as: "  " + key + " " + label + "  "
         int x = g.x0;
-        auto bg = on ? T.activeBg : T.shellBg;
-        auto pad = inkcell::Style::normal().with_bg(bg).with_fg(on ? T.activeFg : T.idleFg);
+        auto bg = on ? Tp.activeBg : Tp.shellBg;
+        auto pad = inkcell::Style::normal().with_bg(bg).with_fg(on ? Tp.activeFg : Tp.idleFg);
         const bool tight = (mode != 0);
         s.text({x, cyLabel}, tight ? " " : "  ", pad);
         x += tight ? 1 : 2;
 
         auto keySt = inkcell::Style::normal().with_bg(bg);
         if (on) {
-            keySt.fg = T.activeFg;
+            keySt.fg = Tp.activeFg;
             keySt.bold = true;
         } else {
-            keySt.fg = T.keyFg;
+            keySt.fg = Tp.keyFg;
             keySt.italic = true;
         }
-        s.text({x, cyLabel}, it.key, keySt);
-        x += inkcell::text::display_width(it.key);
-        const bool showLab = (mode != 2) || (i == current);
+        s.text({x, cyLabel}, items[i].key, keySt);
+        x += inkcell::text::display_width(items[i].key);
+
+        const bool showLab = (mode != 2) || (static_cast<int>(i) == current);
         if (showLab) {
             s.text({x, cyLabel}, " ", pad);
             x += 1;
             auto labSt = inkcell::Style::normal().with_bg(bg);
             if (on) {
-                labSt.fg = T.activeFg;
+                labSt.fg = Tp.activeFg;
                 labSt.bold = true;
-            } else if (i == current) {
-                labSt.fg = lerpColor(T.idleFg, T.activeBg, 0.55f);
+            } else if (static_cast<int>(i) == current) {
+                labSt.fg = lerpColor(Tp.idleFg, Tp.activeBg, 0.55f);
                 labSt.bold = true;
             } else {
-                labSt.fg = T.idleFg;
+                labSt.fg = Tp.idleFg;
                 labSt.dim = true;
             }
-            s.text({x, cyLabel}, it.label, labSt);
+            s.text({x, cyLabel}, items[i].label, labSt);
         }
     }
-
     return dockH;
 }
 
