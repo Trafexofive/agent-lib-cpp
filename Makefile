@@ -184,6 +184,16 @@ $(FOOTER_TEST_BIN): $(FOOTER_TEST_SRC) src/ui/chat/chat_footer.hpp src/ui/theme/
 test-footer: $(FOOTER_TEST_BIN)
 	./$(FOOTER_TEST_BIN)
 
+# Pill dock geometry gate — catches highlight/marker misalignment that
+# terminal captures cannot show (colour-only differences).
+PILL_TEST_BIN := $(BUILD_DIR)/pill-test
+$(PILL_TEST_BIN): src/testing/pill_nav_test.cpp src/ui/components/pill_nav.hpp
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $< -o $@ $(LDFLAGS)
+
+test-pill: $(PILL_TEST_BIN)
+	./$(PILL_TEST_BIN)
+
 # Dev bench — per-frame chat draw + ctx-meter costs (not a gate)
 CHAT_BENCH_SRC := src/testing/chat_draw_bench.cpp
 CHAT_BENCH_BIN := $(BUILD_DIR)/chat-draw-bench

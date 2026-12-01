@@ -206,11 +206,20 @@ inline void MainScene::drawHome(inkcell::Surface& surface, inkcell::Rect frame) 
         }
     }
 
+    // Zen retracts the whole frame, and it animates with the pill reveal so
+    // the footer slides out on the same timer (navPillHideMs) instead of
+    // blinking away. Rows are pushed down by the un-revealed fraction.
+    int zenSlide = 0;
+    if (model_->zenMode) {
+        const float reveal = model_->dashboard.pillRevealT();
+        if (reveal <= 0.02f) return;
+        zenSlide = static_cast<int>(std::lround((1.f - reveal) * 4.f));
+    }
     // Clamp the info strip so it can never occupy the footer row. On short
     // frames (frame.bottom() - 3 <= y + 1) the computed y landed on
     // frame.bottom() - 1 and printed straight through the key-hint line, which
     // is where the garbled "sessionslib-cpp" collision came from at 80x24.
-    y = std::max(y + 1, frame.bottom() - 3);
+    y = std::max(y + 1, frame.bottom() - 3) + zenSlide;
     if (y > frame.bottom() - 2) y = frame.bottom() - 2;
     if (y < frame.bottom()) {
         char buf[1024] = {0};
@@ -368,7 +377,7 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
     // Operable kind chips with indices: [1 agent 12] ...
     std::map<std::string, int> kindCounts;
     // Count from unfiltered would need cache; approximate from current view + labels
-    auto allForCount = catalog::discoverManifests(dash.manifestDir);
+    auto allForCount = catalog::discoverManifestsCached(dash.manifestDir);
     for (const auto& m : allForCount) kindCounts[m.kind]++;
 
     std::vector<components::Chip> kindChips;
@@ -733,7 +742,7 @@ inline void MainScene::drawKindRegistry(inkcell::Surface& surface, inkcell::Rect
         if (m.kind == kind) items.push_back(&m);
     if (items.empty()) {
         // Full discovery fallback if facet cache empty
-        auto all = catalog::discoverManifests(dash.manifestDir);
+        auto all = catalog::discoverManifestsCached(dash.manifestDir);
         for (const auto& m : all)
             if (m.kind == kind) items.push_back(&m);
     }
@@ -896,7 +905,7 @@ inline void MainScene::drawRelics(inkcell::Surface& surface, inkcell::Rect frame
 // Dedicated Workflows hub page — list + live canvas stage (not jammed into cards).
 inline void MainScene::drawWorkflows(inkcell::Surface& surface, inkcell::Rect frame) const {
     auto& dash = model_->dashboard;
-    auto all = catalog::discoverManifests(dash.manifestDir);
+    auto all = catalog::discoverManifestsCached(dash.manifestDir);
     std::vector<const catalog::ManifestEntry*> wfs;
     for (const auto& m : all)
         if (m.kind == "workflow") wfs.push_back(&m);

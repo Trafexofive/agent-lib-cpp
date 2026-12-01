@@ -121,6 +121,13 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
     p.add_bool("CHAT", "chat.field_bg", "Chat Field Bg", m.chatFieldEnabled)
         .bind(&m.chatFieldEnabled)
         .desc("Animated backdrop inside the chat view");
+    p.add_enum("CHAT", "chat.body_view", "Body View",
+               {"Stream", "Compact"},
+               m.chatBodyMode == 1 ? std::string("Compact") : std::string("Stream"))
+        .desc("Full streaming transcript or compact card list")
+        .on_change([&m](const inkcell::YamlValue& v) {
+            m.chatBodyMode = v.as_string() == "Compact" ? 1 : 0;
+        });
     p.add_enum("CHAT", "chat.footer_pane", "Footer Pane",
                {"Live", "Session", "Engine"},
                m.chatFooterPane == chat::ChatFooterPane::Session ? std::string("Session")
@@ -181,6 +188,16 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
         .desc("Keep the live turn attached when the cwd changes");
 
     // ── DEV ────────────────────────────────────────────────────────────────
+    // ── INFO / ACTIONS ────────────────────────────────────────────────
+    p.add_info("INFO", "info.prefs", "UI Prefs Path", [] { return uiPrefsPath(); })
+        .desc("Where Cortex persists UI state");
+    p.add_info("INFO", "info.tools", "Loaded Tools", [&m] {
+                   return std::to_string(m.rootAgent ? m.rootAgent->toolNames().size() : 0);
+               })
+        .desc("Tools imported by the active manifest");
+    p.add_action("ACTIONS", "action.save", "Save Preferences", "Save",
+                 [&m]() { persistUiPrefs(m); })
+        .desc("Write the current UI state to disk now");
     p.add_bool("DEV", "dev.mode", "Dev Mode", m.uiDevMode)
         .bind(&m.uiDevMode)
         .desc("Frame stats in the app bar and debug commands in the palette");

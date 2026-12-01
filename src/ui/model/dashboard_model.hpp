@@ -173,6 +173,13 @@ struct DashboardState {
 
     // Settings focus = row index into kSettingsRows (headers not focusable).
     // See settings_table.hpp. Scroll offset for the cabinet list.
+    // Newly created but not yet persisted session. Sessions are lazy: the file
+    // appears only once a turn has content. Without this the operator presses n,
+    // lands on an empty chat, and the Sessions page shows nothing at all.
+    std::string armedSessionId;
+    std::string armedAgent;
+    std::string armedModel;
+
     int settingsFocus = 1;  // first item under LOOK
     int settingsScroll = 0;
     // Legacy name kept for a few call sites — equals kSettingsRowN.
@@ -420,6 +427,24 @@ struct DashboardState {
                     scoped.push_back(std::move(s));
             sessions = std::move(scoped);
         }
+        // Surface the armed session ahead of the disk list. It has no file yet,
+        // so a plain refresh would hide it and the operator would conclude that
+        // "n" did nothing.
+        if (!armedSessionId.empty()) {
+            bool present = false;
+            for (const auto& s : sessions)
+                if (s.id == armedSessionId) { present = true; break; }
+            if (!present) {
+                session::SessionManager::SessionInfo armed;
+                armed.id = armedSessionId;
+                armed.agentName = armedAgent;
+                armed.model = armedModel;
+                armed.title = "(new session)";
+                armed.turnCount = 0;
+                sessions.insert(sessions.begin(), std::move(armed));
+            }
+        }
+
         if (!searchQuery.empty()) {
             std::vector<session::SessionManager::SessionInfo> hit;
             for (auto& s : sessions) {

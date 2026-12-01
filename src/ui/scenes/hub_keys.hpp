@@ -13,6 +13,27 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
     using inkcell::KeyCode;
     auto& dash = model_->dashboard;
 
+    // Settings is a widget-owned surface. Dispatch here, before the global
+    // shortcuts below, so no hub key can shadow text entry or row editing
+    // inside the page. Previously "s" cycled the shader and digits 0-9 picked
+    // shaders while Settings was open, which collided with typing.
+    // Ctrl chords belong to global chrome (ctrl-j/ctrl-k drive the nav pill),
+    // never to the settings page. SettingsPage's sidebar branch matches a bare
+    // 'j'/'k' and does not test ctrl(), so dispatching blindly made ctrl-j move
+    // the settings section instead of the pill.
+    if (dash.section == model::DashboardSection::Settings && !event.ctrl() &&
+        !model_->cmdPalette.open) {
+        if (!model_->settingsPageReady) {
+            model::initSettingsPage(model_->settingsPage, *model_);
+            model_->settingsPageReady = true;
+        }
+        if (event.code == KeyCode::Escape &&
+            model_->settingsPage.on_key(event)) {
+            return true;
+        }
+        if (model_->settingsPage.on_key(event)) return true;
+    }
+
     // Palette has priority when open / closing input sink
     if (model_->cmdPalette.open && !model_->cmdPalette.closing) {
         std::string action;
@@ -245,18 +266,8 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
             }
         }
 
-        if (dash.section == model::DashboardSection::Settings) {
-            // The SettingsPage widget owns selection, editing, search and
-            // modals. Cortex used to keep a parallel settingsFocus /
-            // nudgeSetting path here; it wrote state the widget never read, so
-            // the two drifted. One owner: hand the event to the widget.
-            if (!model_->settingsPageReady) {
-                model::initSettingsPage(model_->settingsPage, *model_);
-                model_->settingsPageReady = true;
-            }
-            // SettingsPage already accepts hjkl alongside arrows, so there
-            // is no translating layer here: one owner, one dialect.
-            return model_->settingsPage.on_key(event);
+        if (false) {
+            // (settings handled at the top of on_key)
         } else {
             if (up) {
                 if (dash.section == model::DashboardSection::Home) dash.moveHome(-1);
@@ -298,20 +309,6 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
         }
         model_->cmdPalette.clearLeader();
 
-        // Field hot-numbers are global shortcuts, not settings-cursor writes.
-        // (They used to reset dash.settingsFocus, which the widget ignores.)
-        if (dash.section == model::DashboardSection::Settings && event.ch >= '0' &&
-            event.ch <= '9') {
-            int d = event.ch - '0';
-            if (d == 0) {
-                gfx::setFieldEnabled(false);
-            } else if (d >= 1 && d <= gfx::fieldCount()) {
-                gfx::setFieldEnabled(true);
-                gfx::setFieldIndex(d - 1);
-            }
-            persistUiPrefs(*model_);
-            return true;
-        }
         // Kind digits on Manifests — operable facets
         if (dash.section == model::DashboardSection::Manifests && event.ch >= '0' &&
             event.ch <= '9') {
@@ -356,14 +353,8 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                 return true;
             case 's':
             case 'S':
-                // On Settings: S cycles shader. Elsewhere: Sessions jump.
-                if (dash.section == model::DashboardSection::Settings) {
-                    dash.settingsFocus = model::settingsFirstFocus();
-                    if (!gfx::fieldEnabled()) gfx::setFieldEnabled(true);
-                    else gfx::cycleField(1);
-                    persistUiPrefs(*model_);
-                    return true;
-                }
+                // Sessions jump. No Settings-only meaning: shader lives on the
+                // Field Shader row now, so one key means one thing.
                 dash.select(model::DashboardSection::Sessions);
                 model_->launchError.clear();
                 bumpNotice();
@@ -442,13 +433,7 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                 return true;
             case 'e':
             case 'E':
-                if (dash.section == model::DashboardSection::Settings &&
-                    model::settingsOptAt(dash.settingsFocus) == model::SettingsOpt::Cwd) {
-                    dash.cwdEditMode = true;
-                    dash.cwdEditBuffer = model_->sessionCwd;
-                    bumpNotice();
-                    return true;
-                }
+                // Settings editing is the widget's (Working Directory row).
                 if (dash.section == model::DashboardSection::Sessions)
                     exportSelectedSession();
                 return true;
@@ -501,8 +486,6 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                 }
                 model_->zenMode = !model_->zenMode;
                 dash.bumpNavActivity();
-                if (dash.section == model::DashboardSection::Settings)
-                    dash.settingsFocus = model::settingsFirstFocus();
                 dash.flashNotice(model_->zenMode ? "zen on · pill auto-hides"
                                                  : "zen off · pill always up");
                 persistUiPrefs(*model_);
@@ -513,7 +496,6 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                 return true;
             case 'T':
                 theme::toggle();
-                if (dash.section == model::DashboardSection::Settings) dash.settingsFocus = model::settingsFirstFocus();
                 persistUiPrefs(*model_);
                 return true;
             case 'q':

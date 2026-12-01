@@ -909,6 +909,22 @@ inline void drawTranscript(inkcell::Surface& surface, inkcell::Rect body, const 
         total = static_cast<int>(uncachedLines.size());
     }
 
+    // A transcript that is non-empty but entirely blank still counts as empty.
+    // wrapTranscript emits structural lines (agent headers, spacers) even when
+    // there is no content, so total > 0 and the empty-state block below never
+    // ran: the chat body rendered as a silent void with only the footer. Treat
+    // "no visible glyphs" as empty.
+    bool hasVisibleText = false;
+    if (displayLinesPtr) {
+        for (const auto& line : *displayLinesPtr) {
+            if (line.find_first_not_of(" \t\r\n") != std::string::npos) {
+                hasVisibleText = true;
+                break;
+            }
+        }
+    }
+    if (!hasVisibleText) total = 0;
+
     // Non-virtual selection snap (same › → display math).
     if (!useViewportWindow && m.selectionNavPending && *m.selectionNavPending && !m.followBottom &&
         total > 0 && displayLinesPtr) {

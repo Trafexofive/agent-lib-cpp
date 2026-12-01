@@ -8,6 +8,8 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include "inkcell/app.hpp"
@@ -152,6 +154,16 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
     app.engine().input_poll_ms(33).wake_fd(bridge.wakeFd()).on_wake([]() {});
     // Frame profiler -> model. Cheap (two stores); no redraw requested.
     app.engine().on_frame_end([model](const inkcell::FrameStats& fs) {
+        // CORTEX_FRAME_LOG=/tmp/f.log appends one line per presented frame so
+        // per-section draw cost can be attributed without a profiler.
+        static const char* logPath = std::getenv("CORTEX_FRAME_LOG");
+        if (logPath && fs.frame_ms >= 4) {
+            if (FILE* f = std::fopen(logPath, "a")) {
+                std::fprintf(f, "%d ms  fps=%.0f  section=%s%c", fs.frame_ms, fs.fps,
+                             model::dashboardSectionName(model->dashboard.section), 10);
+                std::fclose(f);
+            }
+        }
         model->devFps = fs.fps;
         model->devFrameMs = fs.frame_ms;
     });
@@ -172,6 +184,13 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
                 live = true;
             }
         }
+        // Zen auto-hide is time-driven, so the retraction must be able to
+        // paint itself when the idle timer expires. Without a mark here the
+        // loop parked and the bars only dropped on the next keypress, which
+        // made navPillHideMs look dead.
+        if (model->zenMode &&
+            (model->dashboard.pillRevealTo > 0.01f || model->dashboard.pillRevealT() > 0.01f))
+            live = true;
         if (live) {
             if (t.clock) t.clock->mark();
             else app.engine().clock().mark();

@@ -854,7 +854,14 @@ class AgentScene final : public BaseScene {
             foot.manifestStem = stem;
         }
         // Context pressure + iteration + history from agent config.
-        foot.ctxMaxTokens = 128000;
+        // Seed from the provider's advertised window so the meter is honest
+        // before any manifest override lands. Falls through to the old 128k
+        // placeholder only for genuinely unknown models.
+        foot.ctxMaxTokens =
+            providers::providerKnownContextWindow(
+                nonempty(model_->agentProvider, cfg_.provider),
+                nonempty(model_->agentModel, cfg_.model));
+        if (foot.ctxMaxTokens <= 0) foot.ctxMaxTokens = 128000;
         foot.ctxCompactAt = 60000;
         foot.ctxUsedTokens = std::max(0, vm.tokenBytes / 3);
         foot.iterCurrent = vm.actionCount;  // rough proxy; replaced below if agent is live

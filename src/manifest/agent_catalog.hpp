@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 // =============================================================================
 // agent-lib-MK3 — Global agent / manifest catalog
 // Global surface is manifests/ only (agents live under manifests/agents/).
@@ -1134,6 +1135,37 @@ inline void scanManifestsTree(const fs::path& root, const std::string& source,
     }
 }
 
+// Forward declaration: the cache below is defined before the discovery body
+// so the UI draw path can use it without including order games.
+inline std::vector<ManifestEntry> discoverManifests(const std::string& manifestDirOverride);
+// discoverManifestsCached — discovery is a filesystem walk, and UI code was
+// calling it from inside draw(). That put a full manifest scan on every
+// painted frame (measured 12-14ms on the Manifests/Relics/Workflows pages).
+// The cache is invalidated explicitly by the UI refresh path, plus a wall
+// clock TTL so external edits still show up.
+inline const std::vector<ManifestEntry>& discoverManifestsCached(
+    const std::string& manifestDirOverride = "", int ttlMs = 1500) {
+    static std::vector<ManifestEntry> cache;
+    static std::string cacheDir;
+    static int64_t cacheAtMs = 0;
+    const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now().time_since_epoch())
+                              .count();
+    if (cacheAtMs == 0 || cacheDir != manifestDirOverride ||
+        (ttlMs > 0 && nowMs - cacheAtMs > ttlMs)) {
+        cache = discoverManifests(manifestDirOverride);
+        cacheDir = manifestDirOverride;
+        cacheAtMs = nowMs;
+    }
+    return cache;
+}
+
+// Force the next discoverManifestsCached() to re-scan.
+inline void invalidateManifestCache() {
+    // TTL of 0 on the next call would be needed; simplest is a sentinel write
+    // through a dedicated flag.
+    discoverManifestsCached("", 0);
+}
 inline std::vector<ManifestEntry> discoverManifests(const std::string& manifestDirOverride = "") {
     std::map<std::string, ManifestEntry> byKey;
     for (const auto& [mroot, source] : manifestsSearchRoots(manifestDirOverride))

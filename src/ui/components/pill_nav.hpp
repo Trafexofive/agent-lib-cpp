@@ -1,15 +1,14 @@
 #pragma once
-// Floating nav pill — ported from inkcell examples/calendar (calendar_shell
-// drawPillDock). Behaviour matches the calendar daily-driver:
+// Floating nav pill dock.
 //
-//   · 3-row capsule, shell fill, optional focused corner ticks
-//   · width density Comfort -> Tight -> Keys, chosen by measured width
-//   · sliding thumb between previous/current with easeInOut
-//   · ▀ track under the thumb
-//   · per-segment key + label, label dropped in Keys density unless current
+// Ported from inkcell examples/calendar (calendar_shell drawPillDock) and then
+// corrected: the calendar carried an inset offset on the bottom bar that left
+// it two columns right of the label highlight, so the two markers disagreed.
+// Here both derive from one segment span, and src/testing/pill_nav_test.cpp
+// asserts the geometry numerically.
 //
-// Cortex keeps its own palette mapping so the pill tracks the product theme,
-// but the geometry, density ladder and animation are the calendar's.
+// Layout: 3 rows. Row 0 shell/top, row 1 segments (key + label), row 2 bar
+// under the selected segment.
 
 #include <algorithm>
 #include <cmath>
@@ -83,6 +82,16 @@ inline PillTheme pillTheme(bool dockFocused) {
     };
 }
 
+// Width density ladder. Height is always 3, no shadow, no corner glyphs.
+enum class PillDensity { Comfort, Tight, Keys };
+
+inline std::string pill_seg(const PillItem& it, PillDensity d, bool current) {
+    if (d == PillDensity::Keys && !current) return " " + it.key + " ";
+    if (d == PillDensity::Keys) return " " + it.key + " " + it.label + " ";
+    if (d == PillDensity::Tight) return " " + it.key + " " + it.label + " ";
+    return "  " + it.key + " " + it.label + "  ";
+}
+
 inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
                         const std::vector<PillItem>& items, int current, int previous,
                         float animT, bool dockFocused) {
@@ -90,29 +99,25 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
 
     const PillTheme Tp = pillTheme(dockFocused);
     const int dockH = 3;
-    const int budget = std::max(8, pageW - 4);
 
-    // Density ladder: one space per side in every mode (calendar geometry).
-    auto seg = [&](const PillItem& it, int mode, bool cur) {
-        if (mode == 2 && !cur) return std::string(" ") + it.key + " ";
-        return std::string(" ") + it.key + " " + it.label + " ";
-    };
-    auto innerOf = [&](int mode) {
+    // Density: widest that still fits the page.
+    auto innerOf = [&](PillDensity d) {
         int n = 0;
         for (int i = 0; i < static_cast<int>(items.size()); ++i)
             n += inkcell::text::display_width(
-                seg(items[static_cast<size_t>(i)], mode, i == current));
+                pill_seg(items[static_cast<size_t>(i)], d, i == current));
         return n;
     };
-    int mode = 0;
-    if (innerOf(0) > budget) mode = 1;
-    if (innerOf(1) > budget) mode = 2;
+    const int budget = std::max(8, pageW - 4);
+    PillDensity dens = PillDensity::Comfort;
+    if (innerOf(PillDensity::Comfort) > budget) dens = PillDensity::Tight;
+    if (innerOf(PillDensity::Tight) > budget) dens = PillDensity::Keys;
 
     std::vector<int> widths;
     int inner = 0;
     for (int i = 0; i < static_cast<int>(items.size()); ++i) {
         const int w = inkcell::text::display_width(
-            seg(items[static_cast<size_t>(i)], mode, i == current));
+            pill_seg(items[static_cast<size_t>(i)], dens, i == current));
         widths.push_back(w);
         inner += w;
     }
@@ -126,29 +131,33 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
     auto shell = inkcell::Style::normal().with_bg(Tp.shellBg).with_fg(Tp.border);
     s.fill(box, " ", shell);
     if (dockFocused) {
+        // Focus ring is horizontal rules only: half-block corners put a
+        // left-facing glyph on one edge and a right-facing one on the other.
         auto edge = shell.with_fg(Tp.borderFocus);
         edge.bold = true;
-        s.text({box.x, box.y}, "\xe2\x96\x8c", edge);              // ▌
-        s.text({box.right() - 1, box.y}, "\xe2\x96\x90", edge);    // ▐
+        s.text({box.x, box.y}, "\u2500", edge);
+        s.text({box.right() - 1, box.y}, "\u2500", edge);
     }
 
     const int cx0 = box.x + 1;
     const int cyLabel = box.y + 1;
     const int contentW = box.w - 2;
 
+    // Segment geometry, centred.
     struct SegGeom {
-        int x0, w;
+        int x0;
+        int w;
     };
     std::vector<SegGeom> geom;
-    int used = 0;
-    for (int w : widths) used += w;
+    geom.reserve(items.size());
     int cursor = cx0;
-    if (used < contentW) cursor = cx0 + (contentW - used) / 2;
+    if (inner < contentW) cursor = cx0 + (contentW - inner) / 2;
     for (size_t i = 0; i < items.size(); ++i) {
         geom.push_back({cursor, widths[i]});
         cursor += widths[i];
     }
 
+    // Selected span, animated from the previous segment.
     const float e = easeInOut(animT);
     const int ti = std::max(0, std::min(current, static_cast<int>(geom.size()) - 1));
     int thumbX = geom[static_cast<size_t>(ti)].x0;
@@ -159,29 +168,31 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
         thumbX = static_cast<int>(std::lround(px + (thumbX - px) * e));
         thumbW = static_cast<int>(std::lround(pw + (thumbW - pw) * e));
     }
-    if (thumbX < cx0) thumbX = cx0;
+    thumbX = std::max(cx0, thumbX);
     if (thumbX + thumbW > cx0 + contentW) thumbW = std::max(1, cx0 + contentW - thumbX);
 
-    auto thumbSt = inkcell::Style::normal().with_bg(Tp.activeBg).with_fg(Tp.activeFg);
-    thumbSt.bold = true;
-    const int drawThumbX = std::min(cx0 + contentW - 1, thumbX + 1);
-    const int drawThumbW = std::min(thumbW, cx0 + contentW - drawThumbX);
-    s.fill({drawThumbX, cyLabel, drawThumbW, 1}, " ", thumbSt);
+    // Bottom bar covers exactly the selected segment span. One span, both
+    // markers agree.
+    auto trackSt = inkcell::Style::normal().with_bg(Tp.thumb).with_fg(Tp.thumb);
+    s.fill({thumbX, box.y + 2, thumbW, 1}, " ", trackSt);
 
-    std::string bar;
-    for (int i = 0; i < drawThumbW; ++i) bar += "\xe2\x96\x80";  // ▀
-    auto trackSt = inkcell::Style::normal().with_bg(Tp.shellBg).with_fg(Tp.thumb);
-    s.text({drawThumbX, box.y + 2}, bar, trackSt);
-
+    // Segments.
     for (size_t i = 0; i < items.size(); ++i) {
         const auto& g = geom[i];
-        const bool on =
-            (g.x0 + g.w / 2) >= thumbX && (g.x0 + g.w / 2) < thumbX + thumbW;
+        const bool on = (g.x0 + g.w / 2) >= thumbX && (g.x0 + g.w / 2) < thumbX + thumbW;
 
-        int x = g.x0;
         auto bg = on ? Tp.activeBg : Tp.shellBg;
         auto pad = inkcell::Style::normal().with_bg(bg).with_fg(on ? Tp.activeFg : Tp.idleFg);
-        const bool tight = (mode != 0);
+
+        // Whole-segment background for the active segment, so the label fill
+        // and the bottom bar describe the same span.
+        if (on) {
+            auto fillSt = inkcell::Style::normal().with_bg(Tp.activeBg);
+            s.fill({g.x0, cyLabel, g.w, 1}, " ", fillSt);
+        }
+
+        const bool tight = (dens != PillDensity::Comfort);
+        int x = g.x0;
         s.text({x, cyLabel}, tight ? " " : "  ", pad);
         x += tight ? 1 : 2;
 
@@ -196,7 +207,7 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
         s.text({x, cyLabel}, items[i].key, keySt);
         x += inkcell::text::display_width(items[i].key);
 
-        const bool showLab = (mode != 2) || (static_cast<int>(i) == current);
+        const bool showLab = (dens != PillDensity::Keys) || (static_cast<int>(i) == current);
         if (showLab) {
             s.text({x, cyLabel}, " ", pad);
             x += 1;
@@ -214,6 +225,7 @@ inline int drawPillDock(inkcell::Surface& s, int pageX, int pageW, int bottomY,
             s.text({x, cyLabel}, items[i].label, labSt);
         }
     }
+
     return dockH;
 }
 

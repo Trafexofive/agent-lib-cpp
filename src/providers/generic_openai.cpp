@@ -812,6 +812,37 @@ int GenericOpenAIClient::abortCheckCb(void* clientp, curl_off_t, curl_off_t, cur
 static int knownContextWindow(const std::string& provider, const std::string& modelId,
                               int fallback) {
     static const std::unordered_map<std::string, int> opencodeGo = {
+        {"deepseek-v4.1-flash", 1000000},  // live go catalog
+        {"deepseek-v4-pro", 1000000},  // live go catalog
+        {"glm-5.3", 1000000},  // live go catalog
+        {"glm-5.3-flash", 1000000},  // live go catalog
+        {"grok-4.7", 500000},  // live go catalog
+        {"muse-spark-1.2-contributor", 1048576},  // live go catalog
+        {"muse-spark-1.3-contributor", 1048576},  // live go catalog
+        {"gpt-5.6-luna", 1050000},  // live go catalog
+        {"gpt-6-luna", 1050000},  // live go catalog
+        {"claude-haiku-5-5", 1000000},  // live go catalog
+        {"hy3", 256000},  // live go catalog
+        {"hy4", 1048576},  // live go catalog
+        {"hy4-preview", 1048576},  // live go catalog
+        {"hy4-flash-free", 1048576},  // live go catalog
+        {"kimi-k3", 1048576},  // live go catalog
+        {"kimi-k3.1-pro", 1048576},  // live go catalog
+        {"mimo-v2.6-flash", 1048576},  // live go catalog
+        {"mimo-v2.6-pro", 1048576},  // live go catalog
+        {"minimax-m3", 1000000},  // live go catalog
+        {"minimax-m3.1-flash", 1000000},  // live go catalog
+        {"beam-free", 1048576},  // live go catalog
+        {"iceman-contributor-free", 262144},  // live go catalog
+        {"qwen3.8-max", 1000000},  // live go catalog
+        {"qwen3.8-flash", 1000000},  // live go catalog
+        {"qwen4-max", 1000000},  // live go catalog
+        {"longcat-2.5", 1000000},  // live go catalog
+        {"step-5-preview", 1000000},  // live go catalog
+        {"jev-1.14", 64000},  // live go catalog
+        {"gemini-4-argon", 1048576},  // live go catalog
+        {"gemini-decision-1", 262144},  // live go catalog
+        {"gpt-6-luna-decision", 1050000},  // live go catalog
         {"glm-5.2", 1000000},
         {"glm-5.1", 200000},
         {"glm-5", 204800},
@@ -913,6 +944,12 @@ static int knownContextWindow(const std::string& provider, const std::string& mo
             return it->second;
     }
     return fallback;
+}
+
+// Public bridge to the static tables above. Lets callers that must not do
+// network I/O (the chat footer, per frame) resolve a model's advertised window.
+int providerKnownContextWindow(const std::string& provider, const std::string& modelId) {
+    return knownContextWindow(provider, modelId, 0);
 }
 
 static int intMember(const Json::Value& root, const std::string& key) {

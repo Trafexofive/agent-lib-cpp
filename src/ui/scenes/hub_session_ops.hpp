@@ -489,6 +489,10 @@ inline void MainScene::createSession() {
     if (!result.ok) return;
     model_->clearTranscript();
     model_->activeSessionId = result.sessionId;
+    model_->dashboard.armedSessionId = result.sessionId;
+    model_->dashboard.armedAgent = model_->rootAgent->name();
+    model_->dashboard.armedModel = nonempty(model_->agentModel, cfg_.model);
+    model_->dashboard.refreshSessions(session::SessionManager(), model_->globalSessions);
     model_->requestRoute(PendingRoute::Agent);
 }
 

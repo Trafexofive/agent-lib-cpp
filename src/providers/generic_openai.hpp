@@ -211,6 +211,10 @@ struct OpenAIProviderConfig {
 // ---------------------------------------------------------------------------
 // GenericOpenAIClient — the ONE client class
 // ---------------------------------------------------------------------------
+// Context window for a known provider/model pair, 0 when unknown. Reads the
+// static catalog tables only — safe to call from a draw path.
+int providerKnownContextWindow(const std::string& provider, const std::string& modelId);
+
 class GenericOpenAIClient : public ILlmProvider {
    public:
     explicit GenericOpenAIClient(const OpenAIProviderConfig& cfg);
