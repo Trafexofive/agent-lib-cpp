@@ -445,6 +445,26 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 state.incompleteNoted = true;
             } else if (state.incompleteNoted && !state.finalizationTurn &&
                        ctx.iteration < workCap) {
+                // Promote policy: a model that has already done the work but
+                // closes with a thought instead of final=true is not stalled —
+                // it is done and needs a closer. Accept the accumulated text as
+                // the final answer instead of spending the iteration cap on it.
+                // This is what makes a free-tier scout usable at all: it plans,
+                // calls tools and answers correctly, then forgets to close.
+                if (compPolicy == runloop::CompletionPolicy::Promote) {
+                    std::string promoted = state.lastThoughtContent;
+                    if (!promoted.empty()) {
+                        emit.harness(
+                            "PROMOTED",
+                            "Thought-only close under promote policy; accepted "
+                            "the completed turn as final.",
+                            "runtime");
+                        emit.finish("promoted", promoted);
+                        fullResponse = promoted;
+                        st.taskComplete = true;
+                        break;
+                    }
+                }
                 emit.harness(
                     "THOUGHT_STALL",
                     "Second thought-only generation after BARE_TEXT/NONFINAL. "

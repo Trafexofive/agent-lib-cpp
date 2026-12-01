@@ -9,8 +9,8 @@ tags: [agent, launchable, prod]
 
 cognitive_engine:
   primary:
-    provider: openrouter
-    model: openrouter/free
+    provider: opencode-go
+    model: deepseek-v4.1-flash
     parameters:
       temperature: 0.80
       max_tokens: 65536
@@ -53,7 +53,7 @@ import:
     - ask_tool
   # Built-in relics: none. Runtime checkpointing belongs in the core runtime,
   # not as stdlib relic manifests.
-  agents: ["../stage/coder/agent.yml", "../brainstormer/agents/discovery/agent.yml"]
+  agents: ["../coder/agent.yml", "../brainstormer/agents/discovery/agent.yml"]
   feeds: []
   env: []
 
@@ -164,3 +164,4 @@ runtime:
   #   empty_response_backoff_multiplier: 1.8
   #   retry_on_finish_reason_length: true
   #   retry_on_finish_reason_content_filter: true
+

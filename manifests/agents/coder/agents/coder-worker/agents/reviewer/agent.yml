@@ -1,30 +1,49 @@
 kind: Agent
-name: reader
+name: reviewer
 version: "1.0"
-summary: Task-scoped read-only scout — paths, symbols, evidence table.
+summary: Diff/risk pass — severity findings only; no edits.
 category: agent
-tags: [specialist, coding, scout, read-only]
+tags: [specialist, coding, review]
 
 cognitive_engine:
   primary:
-    provider: opencode
-    model: deepseek-v4-flash-free
+    provider: opencode-go
+    model: iceman-contributor-free
     parameters:
-      temperature: 0.35
-      max_tokens: 16384
+      temperature: 0.25
+      max_tokens: 8192
   fallback:
     provider: opencode-go
-    model: deepseek-v4-flash
+    model: deepseek-v4.1-flash
 
 context:
-  harness: ../../../harness/default.md
+  harness: ../../../harness/small.md
   system: ./system.md
   persona: ./persona.md
+
+import:
+  tools:
+    - fs_read
+    - grep
+    - list
+    - ../../tools/git_diff/tool.yml
+    - ../../tools/git_status/tool.yml
+  skills:
+    - ../../skills/evidence-first
+    - ../../skills/smallest-diff
+  feeds: []
+  agents: []
+  env: []
 
 runtime:
   max_iterations: 400
   # history_cap: 2400  # now trim.tail.cap
   mode: normal
+  # The free Go tier finishes its work and then closes the turn with a
+  # thought instead of final=true. Promote accepts a completed turn as
+  # final instead of stalling; the scouts are read-only so a promoted
+  # answer cannot leave the tree in a half-written state.
+  completion_policy: promote
 
   prompt_building:
     runtime_capabilities:
@@ -81,19 +100,19 @@ runtime:
       min_seconds: 30 # wall-clock gate between compacts
 
     # Full policy (merges on top of profile). keep: all | tail | none
-    policy:
-      default: { keep: tail, keep_last: 6, truncate_chars: 2000 }
-      tags:
-        user: { keep: all }
-        parent: { keep: all }
-        thought: { keep: none } # strip <thought> from Agent lines
-        action: { keep: tail, keep_last: 12, truncate_chars: 1200 }
-        result:
-          { keep: tail, keep_last: 12, truncate_chars: 1000, on_error: keep }
-        response: { keep: tail, keep_last: 4, truncate_chars: 4000 }
-        agent: { keep: tail, keep_last: 12, truncate_chars: 4000 }
-        system: { keep: tail, keep_last: 12, truncate_chars: 1200 }
-      never_drop: [pin, open_ask]
+    # policy:
+    #   default: { keep: tail, keep_last: 6, truncate_chars: 2000 }
+    #   tags:
+    #     user: { keep: all }
+    #     parent: { keep: all }
+    #     thought: { keep: none } # strip <thought> from Agent lines
+    #     action: { keep: tail, keep_last: 12, truncate_chars: 1200 }
+    #     result:
+    #       { keep: tail, keep_last: 12, truncate_chars: 1000, on_error: keep }
+    #     response: { keep: tail, keep_last: 4, truncate_chars: 4000 }
+    #     agent: { keep: tail, keep_last: 12, truncate_chars: 4000 }
+    #     system: { keep: tail, keep_last: 12, truncate_chars: 1200 }
+    #   never_drop: [pin, open_ask]
 
     # Optional surgical deltas without rewriting full policy:
     # overrides:
@@ -122,14 +141,3 @@ runtime:
   #   empty_response_backoff_multiplier: 1.8
   #   retry_on_finish_reason_length: true
   #   retry_on_finish_reason_content_filter: true
-import:
-  tools:
-    - list
-    - grep
-    - fs_read
-    - context_peek
-  skills:
-    - ../../skills/evidence-first
-  feeds: []
-  agents: []
-  env: []

@@ -1,44 +1,41 @@
 kind: Agent
-name: reviewer
-version: "1.0"
-summary: Diff/risk pass — severity findings only; no edits.
+name: coder-worker
+version: "1.0.1"
+summary: Implementation worker — evidence in, smallest verified change out. Writes belong here.
+description: |
+  Hands-on coding unit under parent **coder** (design/architecture owner).
+  Owns fs_write. Specialists: discovery, reader, tester, reviewer.
+  Local tools: git_status, git_diff, project_test, build_detect. Feed: repo_pulse.
+  Do not re-enter parent coder from workflows.
 category: agent
-tags: [specialist, coding, review]
+tags: [agent, launchable, prod, coding, implementer, worker]
 
 cognitive_engine:
   primary:
-    provider: opencode
-    model: deepseek-v4-flash-free
+    provider: opencode-go
+    model: deepseek-v4.1-flash
     parameters:
-      temperature: 0.25
-      max_tokens: 8192
+      temperature: 0.6
+      max_tokens: 65536
   fallback:
     provider: opencode-go
-    model: deepseek-v4-flash
+    model: deepseek-v4.1-flash
+    parameters:
+      temperature: 0.6
+      max_tokens: 65536
 
 context:
-  harness: ../../../harness/small.md
+  harness: ../../harness/default.md
   system: ./system.md
   persona: ./persona.md
-
-import:
-  tools:
-    - fs_read
-    - grep
-    - list
-    - ../../tools/git_diff/tool.yml
-    - ../../tools/git_status/tool.yml
-  skills:
-    - ../../skills/evidence-first
-    - ../../skills/smallest-diff
-  feeds: []
-  agents: []
-  env: []
 
 runtime:
   max_iterations: 400
   # history_cap: 2400  # now trim.tail.cap
   mode: normal
+  subagents:
+    persistence: session
+  # action_timeout_sec: 180 # project_test / make can exceed default 30s
 
   prompt_building:
     runtime_capabilities:
@@ -82,10 +79,10 @@ runtime:
   compaction:
     enabled: true
     # none | light | balanced | aggressive | archive_first
-    profile: balanced
+    profile: light
 
     trigger:
-      context_tokens: 190k # also: context_window
+      context_tokens: 100k # also: context_window
       context_pct: 0.65 # needs model_context_tokens
       turns: 15 # user turns since last compact
       model_context_tokens: 128000 # window size for context_pct
@@ -136,3 +133,42 @@ runtime:
   #   empty_response_backoff_multiplier: 1.8
   #   retry_on_finish_reason_length: true
   #   retry_on_finish_reason_content_filter: true
+import:
+  tools:
+    - exec
+    - grep
+    - list
+    - fs_read
+    - fs_write
+    - json
+    - ask_tool
+    - web_fetch
+    - context_peek
+    - ./tools/git_status/tool.yml
+    - ./tools/git_diff/tool.yml
+    - ./tools/project_test/tool.yml
+    - ./tools/build_detect/tool.yml
+  feeds:
+    - working_directory
+    - ./feeds/repo_pulse/feed.yml
+  agents:
+    - discovery
+    - reader
+    - tester
+    - reviewer
+  workflows:
+    - ./workflows/implement.yml
+    - ./workflows/fix-failure.yml
+    - ./workflows/map-area.yml
+    - ./workflows/review-diff.yml
+  # Live inject → <skills> / <prompt_modules> in system prompt (not disk theater).
+  skills:
+    - evidence-first
+    - smallest-diff
+    - verify-before-final
+    - match-local-style
+  files:
+    - ./prompts/final-report.md
+    - ./prompts/plan-phase.md
+    - ./prompts/specialist-brief.md
+  env: []
