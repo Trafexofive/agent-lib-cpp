@@ -1,4 +1,7 @@
 #pragma once
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 // Hub dashboard draw panels — out-of-line MainScene methods (hub peel).
 // Included at the bottom of main_scene.hpp after MainScene is complete.
 
@@ -13,6 +16,32 @@
 #include "src/ui/components/workflow_stage.hpp"
 
 namespace cortex::mk3::ui::scenes {
+
+// Scoped draw probe. CORTEX_FRAME_LOG makes every block >= 2ms append its
+// own cost line, so a slow page can be attributed to a specific sub-draw
+// instead of guessed at. No-op with the variable unset.
+namespace detail {
+inline const char* probeLogPath() { return std::getenv("CORTEX_FRAME_LOG"); }
+struct ScopedProbe {
+    const char* name;
+    std::chrono::steady_clock::time_point t0;
+    explicit ScopedProbe(const char* n)
+        : name(n), t0(std::chrono::steady_clock::now()) {}
+    ~ScopedProbe() {
+        const char* path = probeLogPath();
+        if (!path) return;
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+                            std::chrono::steady_clock::now() - t0)
+                            .count();
+        if (us < 2000) return;
+        if (FILE* f = std::fopen(path, "a")) {
+            std::fprintf(f, "    probe %-22s %lld us%c", name,
+                         static_cast<long long>(us), 10);
+            std::fclose(f);
+        }
+    }
+};
+}  // namespace detail
 
 inline void MainScene::drawAppBar(inkcell::Surface& surface, inkcell::Rect page, layout::DensityTier tier) const {
     auto bar = theme::panel_2();
@@ -45,11 +74,25 @@ inline void MainScene::drawAppBar(inkcell::Surface& surface, inkcell::Rect page,
         nonempty(model_->agentProvider, nonempty(cfg_.provider, "?")) + "/" +
         nonempty(model_->agentModel, nonempty(cfg_.model, "?"));
     // Shed segments cheapest-first: density, then agent name, then the pair.
+    // Frame readout. Presents-per-second is a poor headline: with
+    // skip_idle_draw an idle app correctly presents almost nothing, so "2fps"
+    // reads as broken when the loop is actually parked. Show the real cost
+    // (work ms) always, and the rate only while something is animating.
     auto fpsTag = [&]() -> std::string {
-        if (!model_->uiDevMode || model_->devFps <= 0.0f) return std::string();
-        char buf[48];
-        std::snprintf(buf, sizeof(buf), "%.0ffps %dms", model_->devFps, model_->devFrameMs);
-        return std::string("  ·  ") + buf;
+        if (!model_->uiDevMode) return std::string();
+        char buf[64];
+        // Only a live turn or an in-flight nav slide counts as animating. The
+        // pill being merely visible (reveal == 1) is not motion.
+        const bool live = model_->running || model_->dashboard.navAnimating();
+        if (model_->devFps <= 0.0f) {
+            std::snprintf(buf, sizeof(buf), "  ·  idle %dms", model_->devFrameMs);
+        } else if (live) {
+            std::snprintf(buf, sizeof(buf), "  ·  %dms %0.0ffps", model_->devFrameMs,
+                          model_->devFps);
+        } else {
+            std::snprintf(buf, sizeof(buf), "  ·  idle %dms", model_->devFrameMs);
+        }
+        return std::string(buf);
     };
     std::string right = agent + "  ·  " + provModel + "  ·  " +
                         layout::densityName(tier) + fpsTag();
@@ -480,7 +523,8 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
         if (m.launchable && m.kind == "agent") name += selected ? "  ↵ launch" : "";
         if (m.kind == "workflow") {
             name += selected ? "  ↵ page" : "  ▷";
-            auto live = model_->workflowRun.snapshot();
+            detail::ScopedProbe probe("workflows.page");
+    auto live = model_->workflowRun.snapshot();
             if (live.live && (live.path == m.path || live.name == m.name))
                 name += "  ●";
         }
@@ -898,6 +942,7 @@ inline void MainScene::drawTools(inkcell::Surface& surface, inkcell::Rect frame)
 }
 
 inline void MainScene::drawRelics(inkcell::Surface& surface, inkcell::Rect frame) const {
+    detail::ScopedProbe probe("relics.drawKindRegistry");
     drawKindRegistry(surface, frame, "relic", "Relics",
                      "j/k select · ↵ open relic page · a all manifests");
 }

@@ -56,20 +56,5 @@ QOL & Additions:
 - [ ] new agent type/modifier, agents that take json obj (easy for parent to spawn, but for a normal user we will have to render the fields), we will see about this idea very much hindsight.
 - [ ] feeds need to have away to do both injection type (simply inject ASAP, even while the agent loop is running) and dynamic context type (refresh every turn, at the end of context window)
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+- [ ] web_search tool: currently does not work end-to-end. Needs a real transport (SearXNG or a provider API), result ranking, and a compact return shape that fits the action/result protocol. At minimum it must fail loudly (status=error with a reason) instead of silently returning nothing.
+- [ ] Per-page draw cost: Manifests / Relics / Workflows still paint in 12-19ms. Discovery is cached now; remaining cost needs a draw-vs-write split to attribute.

@@ -151,7 +151,7 @@ using TickHook = std::function<void(inkcell::App&, ShellModel&, AgentBridge&)>;
 inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
                                  const std::shared_ptr<ShellModel>& model,
                                  TickHook extra = {}) {
-    app.engine().input_poll_ms(33).wake_fd(bridge.wakeFd()).on_wake([]() {});
+    app.engine().input_poll_ms(16).wake_fd(bridge.wakeFd()).on_wake([]() {});
     // Frame profiler -> model. Cheap (two stores); no redraw requested.
     app.engine().on_frame_end([model](const inkcell::FrameStats& fs) {
         // CORTEX_FRAME_LOG=/tmp/f.log appends one line per presented frame so
@@ -159,7 +159,7 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
         static const char* logPath = std::getenv("CORTEX_FRAME_LOG");
         if (logPath && fs.frame_ms >= 4) {
             if (FILE* f = std::fopen(logPath, "a")) {
-                std::fprintf(f, "%d ms  fps=%.0f  section=%s%c", fs.frame_ms, fs.fps,
+                std::fprintf(f, "%d ms draw=%d fps=%.0f  section=%s%c", fs.frame_ms, fs.draw_ms, fs.fps,
                              model::dashboardSectionName(model->dashboard.section), 10);
                 std::fclose(f);
             }
