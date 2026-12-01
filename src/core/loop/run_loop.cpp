@@ -1,4 +1,5 @@
 #include "src/core/agent.hpp"
+#include "src/core/loop/run_loop_state.hpp"
 #include "src/core/agent_xml.hpp"
 #include "src/core/agent_run_helpers.hpp"
 #include "src/core/agent_harness.hpp"
@@ -26,6 +27,10 @@ namespace cortex::mk3 {
 std::string Agent::runLoop(AgentContext &ctx) {
     // TlsRunGuard in prompt() already armed this agent's RunControl.
     // g_hardKill (SIGINT/SIGTERM) is left alone.
+    // ==================================================================
+    // 1. Turn setup - clear per-turn outputs, establish protocol epoch.
+    //    continuation decides whether prior transcript survives.
+    // ==================================================================
     std::string fullResponse;
     std::string rawOutput;
     // Continuation = this Agent already has transcript from a prior prompt().
@@ -54,6 +59,10 @@ std::string Agent::runLoop(AgentContext &ctx) {
         runEpochStart = 0; // re-derive after clear
     }
 
+    // -- 2. Initiator input -------------------------------------------
+    //    Exactly one history entry per turn, tagged by source. The
+    //    trailing-equal check guards against a pre-seeded User: line.
+    // ------------------------------------------------------------------
     // Push initiator input once at start (NOT per-iteration). Parent-agent
     // delegates are labeled so the child can distinguish them from the human.
     // Vet-fix: skip when the submitter pre-seeded history_ with the same
@@ -83,32 +92,25 @@ std::string Agent::runLoop(AgentContext &ctx) {
 
     // Parser lives across iterations — usedActionIds_ and finalResponseSeen_
     // persist so duplicate-ID and post-final enforcement works cross-turn.
+    // -- 3. Turn policy and limits ------------------------------------
+    //    Policy and limits live in run_loop_state.hpp; the loop only
+    //    reads them. Parser state persists across iterations by design.
+    // ------------------------------------------------------------------
     protocol::Parser parser;
 
-    // Completion policy: how bare / non-final model output is handled.
-    // Derived from runtime.mode + optional runtime.completion_policy.
-    enum class CompPolicy { Recover, Promote, Strict };
-    auto resolveCompPolicy = [&]() -> CompPolicy {
-        if (config_.completionPolicy == "strict")
-            return CompPolicy::Strict;
-        if (config_.completionPolicy == "promote")
-            return CompPolicy::Promote;
-        if (config_.completionPolicy == "recover")
-            return CompPolicy::Recover;
-        if (config_.runtimeMode == "autonomous")
-            return CompPolicy::Promote;
-        return CompPolicy::Recover; // normal default
-    };
-    const CompPolicy compPolicy = resolveCompPolicy();
-    std::string lastSalvage; // non-final <response> body this turn (cap salvage)
-    std::string lastThoughtContent;
-    bool incompleteNoted = false;  // at most one BARE_TEXT/NONFINAL per prompt()
+    // Completion policy is resolved in run_loop_state.hpp so the rule is
+    // readable without reading the loop body.
+    const runloop::CompletionPolicy compPolicy = runloop::resolveCompletionPolicy(config_);
 
 
-    const int workCap = std::max(1, config_.iterationCap);
-    bool finalizationTurn = false;
-    bool finalizationDone = false;
-    std::string limitReason; // set when we enter finalization due to a cap
+    runloop::State state;  // recovery / finalization bookkeeping (see header)
+
+
+    const runloop::Limits limits = runloop::Limits::from(config_);
+    const int workCap = limits.workCap;
+
+
+
 
     TurnEmitter emit{history_, protocol_, ctx.onToken, ctx.iteration,
                      workCap, config_.thinkingLevel, runEpochStart};
@@ -116,6 +118,11 @@ std::string Agent::runLoop(AgentContext &ctx) {
     // Work turns 1..workCap, then at most one FINALIZATION turn (tools
     // disabled) so the model always gets an honest last chance to emit
     // final=true.
+    // -- 4. Turn loop --------------------------------------------------
+    //    Each pass: guard/stop checks, prompt build, stream, parse,
+    //    dispatch, completion decision. Finalization is a single extra
+    //    pass with tools disabled.
+    // ------------------------------------------------------------------
     for (ctx.iteration = 1;; ctx.iteration++) {
         liveIteration_.store(ctx.iteration, std::memory_order_relaxed);
         lastLiveIteration_.store(ctx.iteration, std::memory_order_relaxed);
@@ -141,13 +148,13 @@ std::string Agent::runLoop(AgentContext &ctx) {
             break;
         }
 
-        if (!finalizationTurn && ctx.iteration > workCap) {
+        if (!state.finalizationTurn && ctx.iteration > workCap) {
             // Exhausted work budget without a final response → dedicated
             // finalization turn (does not consume another "work" slot).
-            finalizationTurn = true;
+            state.finalizationTurn = true;
             ctx.iteration = workCap + 1;
-            limitReason = "max_iterations=" + std::to_string(workCap);
-            emit.harness(limitReason,
+            state.limitReason = "max_iterations=" + std::to_string(workCap);
+            emit.harness(state.limitReason,
                           "iteration budget exhausted without "
                           "<response final=\"true\">. Entering FINALIZATION "
                           "turn — tools disabled; emit the best honest final "
@@ -155,7 +162,7 @@ std::string Agent::runLoop(AgentContext &ctx) {
                           "limit");
         }
 
-        if (finalizationTurn && finalizationDone)
+        if (state.finalizationTurn && state.finalizationDone)
             break;
 
         ChatMessages msgs = buildChatPrompt(ctx);
@@ -202,7 +209,7 @@ std::string Agent::runLoop(AgentContext &ctx) {
         }
 
         // Soft warning on last WORK turn (tools still allowed).
-        if (!finalizationTurn && ctx.iteration == workCap) {
+        if (!state.finalizationTurn && ctx.iteration == workCap) {
             msgs.push_back(ChatMessage::user(
                 "<harness note=\"limit_warning\" limit=\"max_iterations=" +
                 std::to_string(workCap) + "\">\n"
@@ -214,26 +221,26 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 "tools quickly.\n</harness>"));
         }
         // Hard finalization prompt — no tools, must close.
-        if (finalizationTurn) {
+        if (state.finalizationTurn) {
             // Injected as a runtime <harness> tag so the model sees the limit
             // as harness-side state (harness.md), not a generic user message.
             std::ostringstream fin;
-            fin << "<harness limit=\"" << limitReason
+            fin << "<harness limit=\"" << state.limitReason
                 << "\" status=\"finalization\">\n"
-                << limitReason
+                << state.limitReason
                 << " exhausted. Tools are DISABLED this turn.\n"
                 << "Emit exactly:\n"
                 << "<response final=\"true\">\n"
                 << "…concise answer from evidence already gathered…\n"
                 << "</response>\n";
-            if (!lastSalvage.empty()) {
+            if (!state.lastSalvage.empty()) {
                 fin << "\nIf useful, you may reuse this salvaged draft:\n"
                     << "----- BEGIN SALVAGE -----\n";
-                const size_t kMax = 8000;
-                if (lastSalvage.size() > kMax)
-                    fin << lastSalvage.substr(0, kMax) << "\n…[truncated]";
+                const size_t kMax = runloop::Limits::kMaxSalvageBytes;
+                if (state.lastSalvage.size() > kMax)
+                    fin << state.lastSalvage.substr(0, kMax) << "\n…[truncated]";
                 else
-                    fin << lastSalvage;
+                    fin << state.lastSalvage;
                 fin << "\n----- END SALVAGE -----\n";
             }
             fin << "\n</harness>";
@@ -278,11 +285,14 @@ std::string Agent::runLoop(AgentContext &ctx) {
         std::string iterationRawOutput;
         std::string iterationRuntimeOutput;
 
+        // 4a. Action executor. Every parsed action routes through here;
+        //     finalization turns are flagged into the dispatcher.
+
         parser.setExecutor(
-            [this, &d, &ctx, &iterationRuntimeOutput, finalizationTurn](
+            [this, &d, &ctx, &iterationRuntimeOutput, &state](
                 const protocol::ParsedAction &action) -> Json::Value {
                 return handleActionExecute(ctx, d, iterationRuntimeOutput,
-                                           finalizationTurn, action);
+                                           state.finalizationTurn, action);
             });
 
 
@@ -351,8 +361,8 @@ std::string Agent::runLoop(AgentContext &ctx) {
         // child still burning). Ctrl-C still aborts via g_running slices.
         {
             int joinSec = config_.actionTimeoutSec;
-            if (joinSec > 0 && joinSec < 120) joinSec = 120;
-            if (joinSec <= 0) joinSec = 600;
+            if (joinSec > 0 && joinSec < limits.joinFloorSec) joinSec = limits.joinFloorSec;
+            if (joinSec <= 0) joinSec = limits.joinDefaultSec;
             if (!parser.waitForActions(std::chrono::seconds(joinSec))) {
                 const std::string detail =
                     "Actions did not complete within " +
@@ -432,8 +442,8 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 // Count as the one incomplete note so a second thought-only
                 // gen still stalls. Do NOT stall THIS gen — next must emit
                 // <action> with imported names.
-                incompleteNoted = true;
-            } else if (incompleteNoted && !finalizationTurn &&
+                state.incompleteNoted = true;
+            } else if (state.incompleteNoted && !state.finalizationTurn &&
                        ctx.iteration < workCap) {
                 emit.harness(
                     "THOUGHT_STALL",
@@ -448,7 +458,7 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 break;
             } else {
                 steerIncompleteGeneration(ctx, iterationRawOutput, workCap,
-                                          incompleteNoted, lastSalvage);
+                                          state.incompleteNoted, state.lastSalvage);
             }
         }
 
@@ -474,7 +484,7 @@ std::string Agent::runLoop(AgentContext &ctx) {
         // its real answer in <thought> and forget final="true").
         if (!thoughtOutput_.empty() &&
             trimCopy(thoughtOutput_).size() > 80) {
-            lastThoughtContent = trimCopy(thoughtOutput_);
+            state.lastThoughtContent = trimCopy(thoughtOutput_);
         } else {
             // Protocol <thought> tag in the raw output — extract its body.
             std::string raw = iterationRawOutput;
@@ -484,7 +494,7 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 if (close != std::string::npos) {
                     std::string body =
                         trimCopy(raw.substr(open + 9, close - open - 9));
-                    if (body.size() > 80) lastThoughtContent = body;
+                    if (body.size() > 80) state.lastThoughtContent = body;
                 }
             }
         }
@@ -495,7 +505,7 @@ std::string Agent::runLoop(AgentContext &ctx) {
 
         // Never force a follow-up after finalization — that turn is one-shot.
         bool forceResultFollowup =
-            !finalizationTurn && st.taskComplete && !results.empty() &&
+            !state.finalizationTurn && st.taskComplete && !results.empty() &&
             iterationRawOutput.find("<action") != std::string::npos;
 
         // If the model emits action(s) and a final response in the same
@@ -585,8 +595,8 @@ std::string Agent::runLoop(AgentContext &ctx) {
         }
 
         // Finalization is exactly one shot — never loop forever after cap.
-        if (finalizationTurn) {
-            finalizationDone = true;
+        if (state.finalizationTurn) {
+            state.finalizationDone = true;
             break;
         }
     }
@@ -612,8 +622,8 @@ std::string Agent::runLoop(AgentContext &ctx) {
         // substantive <thought> but forgot final="true", surface that content
         // as the result rather than a generic 'stopped without final' error.
         // This is turn-ended recovery, not mid-loop auto-promotion.
-        if (compPolicy != CompPolicy::Strict && !lastSalvage.empty() &&
-            !isThoughtEcho(lastSalvage, lastThoughtContent)) {
+        if (compPolicy != runloop::CompletionPolicy::Strict && !state.lastSalvage.empty() &&
+            !isThoughtEcho(state.lastSalvage, state.lastThoughtContent)) {
             emit.status(
                 "[AUTO-PROMOTED @ CAP] No <response final=\"true\"> "
                 "before iteration cap. Promoted salvaged content under "
@@ -622,15 +632,15 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 (config_.completionPolicy.empty() ? std::string("(derived)")
                                                   : config_.completionPolicy) +
                 ".");
-            fullResponse = lastSalvage;
-            responseOutput_ = lastSalvage;
-            emit.finish("auto_promote_cap", lastSalvage);
+            fullResponse = state.lastSalvage;
+            responseOutput_ = state.lastSalvage;
+            emit.finish("auto_promote_cap", state.lastSalvage);
         } else {
             fullResponse =
                 "⚠ Agent stopped without emitting <response final=\"true\">. "
                 "The runtime refused to treat non-final/bare output as "
                 "completion" +
-                (lastSalvage.empty() ? std::string(".")
+                (state.lastSalvage.empty() ? std::string(".")
                                      : " (salvage was available but "
                                        "completion_policy=strict).");
             emit.status("[STOP] no final response before cap/timeout");
