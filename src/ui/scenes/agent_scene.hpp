@@ -16,6 +16,7 @@
 #include "src/ui/chat/chat_commands.hpp"
 #include "src/ui/chat/chat_io.hpp"
 #include "src/ui/chat/chat_view.hpp"
+#include "src/ui/scenes/chat_metrics.hpp"
 #include "src/ui/chat/composer_extras.hpp"
 #include "src/ui/components/cmd_palette.hpp"
 #include "src/ui/model/ui_prefs.hpp"
@@ -35,7 +36,7 @@ class AgentScene final : public BaseScene {
         n.id = "route-in";
         n.source = "chat";
         n.severity = "info";
-        n.lifetimeMs = 2800;
+        n.lifetimeMs = metrics::kNoticeLongMs;
         if (!model_->activeSessionId.empty()) {
             std::string sid = model_->activeSessionId;
             if (sid.size() > 8) sid = sid.substr(sid.size() - 8);
@@ -48,7 +49,7 @@ class AgentScene final : public BaseScene {
         if (model_->failed) {
             n.severity = "error";
             n.title = "last turn failed";
-            n.lifetimeMs = 4500;
+            n.lifetimeMs = metrics::kNoticeStickyMs;
         } else if (model_->status == "cancelled") {
             n.severity = "warn";
             n.title = "last turn cancelled";
@@ -81,6 +82,13 @@ class AgentScene final : public BaseScene {
         if (t.clock) t.clock->mark();
     }
 
+    // ------------------------------------------------------------------
+    // on_key - the chat input contract. Order matters and is the whole
+    // reason this reads as a wall: modal surfaces claim keys first, then
+    // composer editing, then chat-level shortcuts, then delegation to the
+    // shared timeline/scroll model. Any new key must be added at the
+    // narrowest layer that owns it, or it will shadow a composer binding.
+    // ------------------------------------------------------------------
     bool on_key(const inkcell::KeyEvent& event) override {
         using inkcell::KeyCode;
 
@@ -174,7 +182,7 @@ class AgentScene final : public BaseScene {
                         n.id = "reader-search";
                         n.source = "reader";
                         n.severity = "warn";
-                        n.lifetimeMs = 1800;
+                        n.lifetimeMs = metrics::kNoticeNormalMs;
                         n.title = "no match: " + br.lastSearch;
                         model_->notificationStack.push(std::move(n));
                     }
@@ -217,7 +225,7 @@ class AgentScene final : public BaseScene {
                     n.id = "reader-search";
                     n.source = "reader";
                     n.severity = "warn";
-                    n.lifetimeMs = 1500;
+                    n.lifetimeMs = metrics::kNoticeBriefMs;
                     n.title = br.lastSearch.empty() ? "no search — press /" : "no more matches";
                     model_->notificationStack.push(std::move(n));
                 }
@@ -230,7 +238,7 @@ class AgentScene final : public BaseScene {
                     n.id = "reader-search";
                     n.source = "reader";
                     n.severity = "warn";
-                    n.lifetimeMs = 1500;
+                    n.lifetimeMs = metrics::kNoticeBriefMs;
                     n.title = br.lastSearch.empty() ? "no search — press /" : "no more matches";
                     model_->notificationStack.push(std::move(n));
                 }
@@ -330,7 +338,7 @@ class AgentScene final : public BaseScene {
                 chat::Notification n;
                 n.id = "yank";
                 n.source = "reader";
-                n.lifetimeMs = 2200;
+                n.lifetimeMs = metrics::kNoticeExtendedMs;
                 n.severity = copied.copied ? "info" : "warn";
                 n.title = copied.copied
                               ? (std::string("yanked ") + std::to_string(yank.size()) + "B")
@@ -507,7 +515,7 @@ class AgentScene final : public BaseScene {
                 const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
                                         clock::now().time_since_epoch())
                                         .count();
-                if (now - lastGms < 450) {
+                if (now - lastGms < metrics::kRepeatedKeyGuardMs) {
                     model_->selectEdge(false);  // gg → top
                     lastGms = 0;
                 } else {
@@ -539,7 +547,7 @@ class AgentScene final : public BaseScene {
                 chat::Notification n;
                 n.id = "yank";
                 n.source = "yank";
-                n.lifetimeMs = 2500;
+                n.lifetimeMs = metrics::kNoticeMediumMs;
                 if (body.empty()) {
                     n.severity = "info";
                     n.title = "nothing to yank";
@@ -682,7 +690,7 @@ class AgentScene final : public BaseScene {
                 n.id = "paste";
                 n.source = "composer";
                 n.severity = nlines > 200 ? "warn" : "info";
-                n.lifetimeMs = 2200;
+                n.lifetimeMs = metrics::kNoticeExtendedMs;
                 n.title = std::to_string(nlines) + " lines pasted";
                 model_->notificationStack.push(std::move(n));
             }
@@ -692,6 +700,11 @@ class AgentScene final : public BaseScene {
         return false;
     }
 
+    // ------------------------------------------------------------------
+    // draw - pure presentation. Reads the model, never mutates intent:
+    // header strip, transcript body, composer, footer. Footer assembly
+    // (buildFooter) is the only heavy part; everything else is layout.
+    // ------------------------------------------------------------------
     void draw(inkcell::Surface& surface) const override {
         if (layout::render_min_size_notice(surface)) return;
         // Claim bottom inset (page is inset(2)) — footer sits on the glass edge.
@@ -861,8 +874,8 @@ class AgentScene final : public BaseScene {
             providers::providerKnownContextWindow(
                 nonempty(model_->agentProvider, cfg_.provider),
                 nonempty(model_->agentModel, cfg_.model));
-        if (foot.ctxMaxTokens <= 0) foot.ctxMaxTokens = 128000;
-        foot.ctxCompactAt = 60000;
+        if (foot.ctxMaxTokens <= 0) foot.ctxMaxTokens = metrics::kFallbackCtxWindow;
+        foot.ctxCompactAt = metrics::kFallbackCompactAt;
         foot.ctxUsedTokens = std::max(0, vm.tokenBytes / 3);
         foot.iterCurrent = vm.actionCount;  // rough proxy; replaced below if agent is live
         foot.iterMax = 180;
@@ -904,7 +917,7 @@ class AgentScene final : public BaseScene {
             foot.historyUsed = static_cast<int>(live->history().size());
             // Same estimator compact uses. Live stream bytes are NOT prompt tokens.
             foot.ctxUsedTokens = live->estimatedPromptTokens();
-            if (foot.ctxMaxTokens <= 0) foot.ctxMaxTokens = 128000;
+            if (foot.ctxMaxTokens <= 0) foot.ctxMaxTokens = metrics::kFallbackCtxWindow;
             // Flash COMPACTED ~8s after a real compact — never sticky forever.
             foot.compactedRecently =
                 live->compactBadgeActive(static_cast<int64_t>(vm.nowMs));
@@ -1102,7 +1115,8 @@ class AgentScene final : public BaseScene {
                     size_t b0 = body.find_first_not_of(" \t");
                     if (b0 != std::string::npos) body = body.substr(b0);
                     if (!body.empty() && body != "tree" && body != "list") {
-                        if (body.size() > 48) body = body.substr(0, 46) + "…";
+                        if (body.size() > metrics::kBodyClampMax)
+                        body = body.substr(0, metrics::kBodyClampKeep) + "…";
                         line += "  ·  ";
                         line += body;
                     } else if (!it->title.empty()) {
@@ -1116,7 +1130,8 @@ class AgentScene final : public BaseScene {
                     std::string s = it->body.empty() ? it->title : it->body;
                     auto nl = s.find('\n');
                     if (nl != std::string::npos) s = s.substr(0, nl);
-                    if (s.size() > 96) s = s.substr(0, 94) + "…";
+                    if (s.size() > metrics::kStringClampMax)
+                        s = s.substr(0, metrics::kStringClampKeep) + "…";
                     foot.statusHint = s;
                     // keep scanning for a Result if Status is older noise
                     if (foot.lastResultLine.empty() &&
@@ -1693,7 +1708,7 @@ class AgentScene final : public BaseScene {
             n.source = "cancel";
             n.severity = "warn";
             n.title = std::string("ask cancelled · ") + reason;
-            n.lifetimeMs = 2800;
+            n.lifetimeMs = metrics::kNoticeLongMs;
             model_->notificationStack.push(std::move(n));
         }
         if (model_->running) {
@@ -1715,7 +1730,7 @@ class AgentScene final : public BaseScene {
             n.source = "cancel";
             n.severity = "warn";
             n.title = std::string("stopping · ") + reason;
-            n.lifetimeMs = 2800;
+            n.lifetimeMs = metrics::kNoticeLongMs;
             model_->notificationStack.push(std::move(n));
             // Keep transcript clean — status line + alert carry the signal.
         } else if (!model_->askActive) {
@@ -1724,7 +1739,7 @@ class AgentScene final : public BaseScene {
             n.source = "cancel";
             n.severity = "info";
             n.title = "no active turn";
-            n.lifetimeMs = 1800;
+            n.lifetimeMs = metrics::kNoticeNormalMs;
             model_->notificationStack.push(std::move(n));
         }
     }
