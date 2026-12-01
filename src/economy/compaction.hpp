@@ -273,6 +273,37 @@ inline bool looksLikeErrorResult(const std::string& s) {
     return s.find("\"error\"") != std::string::npos || s.find("ERROR") != std::string::npos;
 }
 
+// A generated elision/ledger marker. Chrome: regenerated, never re-elided.
+inline bool isElisionMarker(const std::string& s) {
+    return s.find("[elided ") != std::string::npos ||
+           s.find("[COMPACTED]") != std::string::npos ||
+           s.find("<context_ledger>") != std::string::npos;
+}
+inline std::string correlationId(const std::string& s) {
+    auto readTok = [&](size_t from) -> std::string {
+        std::string out;
+        for (size_t i = from; i < s.size(); ++i) {
+            const unsigned char c = static_cast<unsigned char>(s[i]);
+            const bool ok =
+                (c < 128) && (std::isalnum(c) || c == 95 || c == 45 || c == 46);
+            if (!ok) break;
+            out.push_back(static_cast<char>(c));
+        }
+        return out;
+    };
+    const size_t id = s.find("id=");
+    if (id != std::string::npos) {
+        auto tok = readTok(id + 3);
+        if (!tok.empty()) return tok;
+    }
+    const size_t hash = s.find("#");
+    if (hash != std::string::npos) {
+        auto tok = readTok(hash + 1);
+        if (!tok.empty()) return tok;
+    }
+    return {};
+}
+
 inline std::string transformLine(const std::string& h, const CompactionConfig& cfg) {
     LineKind lk = classifyLine(h);
     std::string body = h;
@@ -301,6 +332,10 @@ inline std::string transformLine(const std::string& h, const CompactionConfig& c
     // losing a whole tool result: the model cannot tell it was cut.
     if (lk == LineKind::User || lk == LineKind::Parent)
         trunc = 0;
+    // Idempotence: a line already carrying a marker is Chrome. Re-eliding it
+    // would stack markers and inflate the context we are trying to shrink.
+    if (isElisionMarker(body))
+        trunc = 0;
     if (lk == LineKind::System && pol.onErrorKeepFull && looksLikeErrorResult(body))
         trunc = 0;
 
@@ -325,6 +360,14 @@ struct CompactResult {
     bool didCompact = false;
     int dropped = 0;
     int kept = 0;
+    // Measured, not extrapolated (plan A7). Sizes are of the real vectors;
+    // token figures come from the same estimator the triggers use.
+    size_t bytesBefore = 0;
+    size_t bytesAfter = 0;
+    size_t tokensBefore = 0;
+    size_t tokensAfter = 0;
+    int elidedLines = 0;    // kept but shortened by transformLine
+    int pairedRescued = 0;  // kept only to preserve an action/result pair
     std::string note;  // [COMPACTED] system note body (no prefix)
     // Optional archive payload (markdown/jsonl text) — caller may persist
     std::string archiveBody;
@@ -459,6 +502,34 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
         }
     }
 
+    // ── A4: action<->result pairing ─────────────────────────────────────
+    // A result without its call reads as a standalone fact, and a call without
+    // its result reads as unattempted work. Either orphan is a lie the model
+    // will build on, so keeping one member of an id group keeps the group.
+    {
+        std::map<std::string, std::vector<size_t>> byId;
+        for (size_t i = 0; i < history.size(); ++i) {
+            const auto id = correlationId(history[i]);
+            if (!id.empty()) byId[id].push_back(i);
+        }
+        for (const auto& [id, idxs] : byId) {
+            if (idxs.size() < 2) continue;
+            bool anyKept = false;
+            for (size_t i : idxs)
+                if (keep[i]) { anyKept = true; break; }
+            if (!anyKept) continue;
+            for (size_t i : idxs) {
+                if (!keep[i]) {
+                    keep[i] = true;
+                    r.pairedRescued++;
+                }
+            }
+        }
+    }
+
+    for (const auto& h : history) r.bytesBefore += h.size();
+    r.tokensBefore = estimateTokens(history);
+
     std::ostringstream arch;
     if (cfg.archiveEnabled && cfg.archiveSink != "none") {
         arch << "# compact archive\n\n";
@@ -473,9 +544,14 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
             }
             continue;
         }
-        r.lines.push_back(transformLine(history[i], cfg));
+        const std::string transformed = transformLine(history[i], cfg);
+        if (transformed.size() < history[i].size()) r.elidedLines++;
+        r.lines.push_back(transformed);
         r.kept++;
     }
+
+    for (const auto& h : r.lines) r.bytesAfter += h.size();
+    r.tokensAfter = estimateTokens(r.lines);
 
     r.didCompact = r.dropped > 0 || r.lines.size() != history.size();
     // Always mark didCompact when we ran transforms that shrink thoughts even if count same

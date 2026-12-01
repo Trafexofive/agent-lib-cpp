@@ -142,6 +142,63 @@ int main() {
               std::to_string(r.dropped) + " dropped");
     }
 
+
+
+    // ── A4: action<->result pairing ───────────────────────────────────────
+    {
+        std::vector<std::string> hist;
+        hist.push_back("User: run cat");
+        hist.push_back("System: action tool=cat id=#5 {\"path\":\"a.txt\"}");
+        hist.push_back("System: result tool=cat id=#5 hello body");
+        for (int i = 0; i < 10; ++i)
+            hist.push_back("Agent: noise " + std::to_string(i));
+
+        auto cfg = aggressiveConfig();
+        cfg.tags["system"].keep = "tail";
+        cfg.tags["system"].keepLast = 1;
+        auto r = compaction::compactHistory(hist, cfg);
+
+        bool actionKept = false, resultKept = false;
+        for (const auto& l : r.lines) {
+            if (l.rfind("System: action tool=cat id=#5", 0) == 0) actionKept = true;
+            if (l.rfind("System: result tool=cat id=#5", 0) == 0) resultKept = true;
+        }
+        check(actionKept == resultKept, "action and result kept together",
+              std::string("action=") + (actionKept ? "1" : "0") +
+                  " result=" + (resultKept ? "1" : "0"));
+        check(r.pairedRescued >= 1, "pairing rescued the orphan",
+              "rescued=" + std::to_string(r.pairedRescued));
+    }
+
+    // ── A6: idempotence — markers never stack ─────────────────────────────
+    {
+        std::vector<std::string> hist;
+        for (int i = 0; i < 8; ++i)
+            hist.push_back("System: result tool=cat id=#9 " + std::string(900, 'z'));
+        auto cfg = aggressiveConfig();
+        cfg.tags["system"].keep = "all";
+        cfg.tags["system"].truncateChars = 120;
+
+        auto once = compaction::compactHistory(hist, cfg);
+        auto twice = compaction::compactHistory(once.lines, cfg);
+        check(once.lines == twice.lines, "compact twice is byte-identical");
+        check(once.elidedLines > 0, "elision counted",
+              std::to_string(once.elidedLines) + " lines");
+    }
+
+    // ── A7: measured accounting ────────────────────────────────────────────
+    {
+        std::vector<std::string> hist;
+        for (int i = 0; i < 6; ++i)
+            hist.push_back("Agent: " + std::string(400, 'm'));
+        auto cfg = aggressiveConfig();
+        cfg.defaultPolicy.keepLast = 1;
+        auto r = compaction::compactHistory(hist, cfg);
+        check(r.bytesBefore > r.bytesAfter, "bytes measured and decreased",
+              std::to_string(r.bytesBefore) + " -> " + std::to_string(r.bytesAfter));
+        check(r.tokensAfter <= r.tokensBefore, "tokens measured and not increased");
+    }
+
     std::printf("\n%s\n", failures == 0 ? "compaction invariants: PASS"
                                          : "compaction invariants: FAIL");
     return failures == 0 ? 0 : 1;
