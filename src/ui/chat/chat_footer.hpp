@@ -447,7 +447,9 @@ inline void drawChatFooter(inkcell::Surface& surface, inkcell::Rect box,
             left += f.manifestStem;
         }
         std::string sid = suffix8(f.sessionId);
-        int rw = putR(4, sid.empty() ? paneHint : sid, dim);
+        // Label the session id: an unlabelled 8-hex tail reads as stray
+        // output ("30316127") rather than an identifier.
+        int rw = putR(4, sid.empty() ? paneHint : ("session " + sid), dim);
         putL(4, x0, left, dim, std::max(8, inner - rw));
     }
 }
