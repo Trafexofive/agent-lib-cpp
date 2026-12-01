@@ -184,6 +184,15 @@ $(FOOTER_TEST_BIN): $(FOOTER_TEST_SRC) src/ui/chat/chat_footer.hpp src/ui/theme/
 test-footer: $(FOOTER_TEST_BIN)
 	./$(FOOTER_TEST_BIN)
 
+# Compaction invariant gate - context loss must stay truthful and visible.
+COMPACT_TEST_BIN := $(BUILD_DIR)/compaction-test
+$(COMPACT_TEST_BIN): src/testing/compaction_test.cpp src/economy/compaction.hpp
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $< -o $@ $(LDFLAGS)
+
+test-compaction: $(COMPACT_TEST_BIN)
+	./$(COMPACT_TEST_BIN)
+
 # Pill dock geometry gate — catches highlight/marker misalignment that
 # terminal captures cannot show (colour-only differences).
 PILL_TEST_BIN := $(BUILD_DIR)/pill-test

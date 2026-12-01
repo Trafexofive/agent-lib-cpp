@@ -209,12 +209,30 @@ inline bool isNeverDropLine(const std::string& h, const std::vector<std::string>
     return false;
 }
 
+inline std::string humanBytes(size_t n) {
+    char buf[32];
+    if (n < 1024)
+        std::snprintf(buf, sizeof(buf), "%zuB", n);
+    else if (n < 1024 * 1024)
+        std::snprintf(buf, sizeof(buf), "%.1fKB", static_cast<double>(n) / 1024.0);
+    else
+        std::snprintf(buf, sizeof(buf), "%.1fMB", static_cast<double>(n) / (1024.0 * 1024.0));
+    return buf;
+}
+
+// Elision must never be silent: a truncated body that looks complete is how a
+// harness makes its model confabulate. The marker states how much was removed
+// and how much was total, so the model knows the source is partial and can ask
+// for the rest instead of inventing it.
 inline std::string truncateBody(const std::string& s, int maxChars) {
     if (maxChars <= 0 || (int)s.size() <= maxChars)
         return s;
-    if (maxChars < 16)
+    const size_t total = s.size();
+    if (maxChars < 24)
         return s.substr(0, static_cast<size_t>(maxChars));
-    return s.substr(0, static_cast<size_t>(maxChars - 15)) + "\n…[truncated]";
+    const std::string head = s.substr(0, static_cast<size_t>(maxChars - 24));
+    const size_t removed = total - head.size();
+    return head + "\n…[elided " + humanBytes(removed) + " of " + humanBytes(total) + "]";
 }
 
 // Strip closed <thought>...</thought> blocks (non-greedy-ish scan).
@@ -278,6 +296,11 @@ inline std::string transformLine(const std::string& h, const CompactionConfig& c
     }
 
     int trunc = pol.truncateChars;
+    // P4: operator and parent instructions are never truncated, under any
+    // profile and any tag policy. Losing half an instruction is worse than
+    // losing a whole tool result: the model cannot tell it was cut.
+    if (lk == LineKind::User || lk == LineKind::Parent)
+        trunc = 0;
     if (lk == LineKind::System && pol.onErrorKeepFull && looksLikeErrorResult(body))
         trunc = 0;
 
@@ -370,6 +393,17 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     for (size_t i = 0; i < history.size(); ++i) {
         if (isNeverDropLine(history[i], cfg.neverDrop))
             protect[i] = true;
+        // An error result is the only record of why something failed. Dropping
+        // it leaves the model free to invent a cause. Never dropped; it may
+        // still be length-limited by the elision marker above.
+        const LineKind kind = classifyLine(history[i]);
+        if (kind == LineKind::System && looksLikeErrorResult(history[i]))
+            protect[i] = true;
+        // P4, absolute: operator and parent instructions are never dropped and
+        // never truncated, whatever the profile or tag policy says. A tag policy
+        // can describe how narrative is trimmed; it cannot erase the brief.
+        if (kind == LineKind::User || kind == LineKind::Parent)
+            protect[i] = true;
         byKind[kindName(classifyLine(history[i]))].push_back(i);
     }
 
@@ -407,8 +441,23 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     for (const auto& kn : {"user", "parent", "agent", "system", "other"})
         applyKind(kn);
 
-    // Also honor explicit action/result/response by not dropping agent/system tails further
-    // (line-level engine maps those into agent/system transforms).
+    // Honest tag mapping. Tool results arrive as System: lines, so a manifest
+    // asking result:{keep: all} must protect them. Before this, that policy was
+    // read only by transformLine (truncation) and silently ignored for dropping.
+    {
+        auto it = cfg.tags.find("result");
+        if (it != cfg.tags.end() && it->second.keep == "all") {
+            auto sys = byKind.find("system");
+            if (sys != byKind.end())
+                for (size_t i : sys->second) keep[i] = true;
+        }
+        auto rt = cfg.tags.find("response");
+        if (rt != cfg.tags.end() && rt->second.keep == "all") {
+            auto ag = byKind.find("agent");
+            if (ag != byKind.end())
+                for (size_t i : ag->second) keep[i] = true;
+        }
+    }
 
     std::ostringstream arch;
     if (cfg.archiveEnabled && cfg.archiveSink != "none") {
