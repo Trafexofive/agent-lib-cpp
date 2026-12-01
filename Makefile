@@ -46,7 +46,7 @@ BIN_SERVER := cortex-mk3-server
 LIB_SHARED := libagent-mk3.so
 LIB_STATIC := libagent-mk3.a
 
-.PHONY: all lib clean run test install uninstall format lint watch dev all-tests smoke inkcell-lib env-check env-create help
+.PHONY: all lib clean run test eval eval-one install uninstall format lint watch dev all-tests smoke inkcell-lib env-check env-create help
 
 help:
 	@echo -e "$(BLUE)=========================================================================$(NC)"
@@ -183,6 +183,14 @@ $(FOOTER_TEST_BIN): $(FOOTER_TEST_SRC) src/ui/chat/chat_footer.hpp src/ui/theme/
 	$(CXX) $(CXXFLAGS) $(FOOTER_TEST_SRC) -o $@ $(LDFLAGS)
 test-footer: $(FOOTER_TEST_BIN)
 	./$(FOOTER_TEST_BIN)
+
+# Harness evals: real headless turns against a live provider with assertions.
+# Assertion-based, cheap enough to run often (see evals/cases.json).
+eval: $(BIN_CLI)
+	./scripts/eval.sh
+
+eval-one: $(BIN_CLI)
+	./scripts/eval.sh $(CASE)
 
 # Compaction invariant gate - context loss must stay truthful and visible.
 COMPACT_TEST_BIN := $(BUILD_DIR)/compaction-test

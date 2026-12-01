@@ -22,6 +22,7 @@
 #include "src/session/manager.hpp"
 #include "src/ui/assets/glyphs.hpp"
 #include "src/ui/chat/chat_view.hpp"
+#include "src/ui/model/section_help.hpp"
 #include "src/ui/components/card_swipe.hpp"
 #include "src/ui/components/chips.hpp"
 #include "src/ui/components/chrome.hpp"
@@ -197,6 +198,10 @@ class MainScene final : public BaseScene {
                                      dash.focus == model::DashboardFocus::Dock);
         }
 
+        // Contextual help last: it is modal-ish and must sit above the pill.
+        if (model_->helpVisible)
+            chat::drawHelpOverlay(surface, full,
+                                  model::sectionHelpRegistry(dash.section));
         components::drawCmdPalette(surface, full, model_->cmdPalette);
     }
 

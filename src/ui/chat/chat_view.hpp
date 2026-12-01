@@ -1087,11 +1087,17 @@ inline void drawHelpOverlay(inkcell::Surface& surface, inkcell::Rect page,
     int height = std::max(20, std::min(page.h - 2, 28));
     inkcell::Rect frame{page.x + (page.w - width) / 2, page.y + (page.h - height) / 2, width, height};
     surface.fill(frame, " ", theme::panel_2());
-    surface.box(frame, inkcell::BorderStyle::Rounded, theme::cyan());
-    surface.hline({frame.x + 1, frame.y + 1}, std::max(0, frame.w - 2), "─", theme::footer_accent_focus());
+    // Help is modal: blank the page behind it so live rows do not read as
+    // bleed-through.
+    surface.fill(page, " ", theme::base_bg());
+
+    // Flat card: panel fill plus one rule under the title. Rounded corners and
+    // mirrored corner glyphs read as cheap chrome and are easy to misuse.
+    surface.hline({frame.x, frame.y + 3}, std::max(0, frame.w), "─",
+                  theme::footer_accent_focus());
 
     int x = frame.x + 2;
-    int y = frame.y + 2;
+    int y = frame.y + 1;
     int inner = frame.w - 4;
     const int keyCol = 14;
 
