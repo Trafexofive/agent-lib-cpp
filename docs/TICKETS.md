@@ -5,6 +5,8 @@ historical and not part of the live backlog lives in
 [`docs/archive/`](./archive/).
 
 ---
+> **Live backlog entry point: [`../TODO.md`](../TODO.md).** This file keeps
+> ticket-level detail and evidence links; TODO.md is the current ordered list.
 
 ## Board — 2026-08-19 harness / daily-driver (live dumps)
 
