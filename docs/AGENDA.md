@@ -151,10 +151,10 @@ Results append line-by-line. Each `harvestPendingTools()` call pushes new lines 
 
 | Concern | Location | Example |
 |---------|----------|---------|
-| XML protocol format | `config/harness/default.md` | `<action type="tool" name="exec" id="e1">...</action>` |
-| Parallel execution rules | `config/harness/default.md` | `depends_on`, concurrent actions |
-| Error recovery table | `config/harness/default.md` | File not found → list directory |
-| When to stop searching | `config/harness/default.md` | "One extra lookup fine, three too many" |
+| XML protocol format | `manifests/harness/default.md` | `<action type="tool" name="exec" id="e1">...</action>` |
+| Parallel execution rules | `manifests/harness/default.md` | `depends_on`, concurrent actions |
+| Error recovery table | `manifests/harness/default.md` | File not found → list directory |
+| When to stop searching | `manifests/harness/default.md` | "One extra lookup fine, three too many" |
 | Tool names + descriptions | System prompt (from manifest `import.tools`) | `<tool name="exec" description="Run shell commands"/>` |
 | Tool parameter schemas | `tool.yml` → `ToolDef::toXml()` | JSON schema, required params, examples |
 | Tool-specific constraints | `tool.yml` description field | Sandbox, allowed paths, timeout |
@@ -197,7 +197,7 @@ Results append line-by-line. Each `harvestPendingTools()` call pushes new lines 
 
 ## Session 2026-12-01 — providers, TUI, compaction trust, coder agent
 
-22 commits (`0b758a4..d9764cb`) plus 2 in inkcell. Everything below was verified
+20 commits (`0b758a4..d9764cb`) plus 2 in inkcell, then doc-sync commits. Everything below was verified
 by a build + a live run, not by inspection.
 
 ### Shipped

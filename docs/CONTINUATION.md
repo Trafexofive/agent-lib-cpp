@@ -32,16 +32,16 @@ lives in `limit.context`, not `context_length`. Free tier is only `beam-free`
 
 ```
 Repo:  git@github.com:Trafexofive/agent-lib-cpp
-Branch: master (latest: d3d873a)
+Branch: feat/inkcell-agentshell
 Binary: ./cortex-mk3
 Build:  make cortex-mk3
-Test:   make test-parser (9/9) | make test-protocol (23/25, 2 expected fails)
+Test:   make test-parser | make test-protocol   (both must report 0 failed)
 ```
 
 ## ARCHITECTURE — STRICT LAYER SEPARATION
 
 ```
-Harness (--harness / config/harness/default.md):  Protocol ONLY. XML format, self-check, tags, rules.
+Harness (--harness / manifests/harness/default.md):  Protocol ONLY. XML format, self-check, tags, rules.
 Persona (--system):                               Behavioral/tonal framing ONLY. No tools, no protocol, no examples.
 Tools (tool.yml):                                 Auto-loaded schemas. Descriptions at source.
 Agent (agent.yml):                                Which persona, which tools, which model.
@@ -53,17 +53,17 @@ Agent (agent.yml):                                Which persona, which tools, wh
 
 ```
 src/core/agent.cpp          828l  — constructor, core loop, prompt building
-src/core/agent_tools.cpp    343l  — dispatch, script exec, tool mgmt, reload, session persist, subagents
+src/core/agent_tool_dispatch.cpp    343l  — dispatch, script exec, tool mgmt, reload, session persist, subagents
 src/core/agent_session.cpp  107l  — save, load, dump, clear, undo
 src/core/agent.hpp          125l  — single header for all 3 cpp files
-src/core/manifest_loader.hpp 501l  — ManifestLoader (loadAgentConfig, loadToolManifest, loadRelicConfig)
-src/core/mini_yaml.hpp      129l  — shared YAML parser (ManifestYaml)
-src/core/manifest_autoload.hpp 144l — recursive manifest directory scanner
+src/manifest/manifest_loader.hpp 501l  — ManifestLoader (loadAgentConfig, loadToolManifest, loadRelicConfig)
+src/manifest/mini_yaml.hpp      129l  — shared YAML parser (ManifestYaml)
+src/manifest/manifest_autoload.hpp 144l — recursive manifest directory scanner
 src/core/types.hpp           — AgentConfig, ToolDef, AgentContext
-src/relics/builtin_relics.hpp  — session_journal, state_checkpoint + HTTP relic dispatch
+src/relics/reliquary.hpp  — session_journal, state_checkpoint + HTTP relic dispatch
 src/workflows/workflow_engine.hpp — WorkflowEngine (load, toXml, step parsing)
 src/providers/generic_openai.cpp — CURL retry, JSON parsing, streaming
-config/harness/default.md    — protocol enforcement prompts
+manifests/harness/default.md    — protocol enforcement prompts
 main.cpp                     1218l — CLI, config loading, manifest autoload
 ```
 
@@ -116,7 +116,7 @@ make smoke
 make all-tests
 
 # Run agent
-./cortex-mk3 --raw --harness config/harness/default.md --provider deepseek --model deepseek-chat -p "hello"
+./cortex-mk3 --raw --harness manifests/harness/default.md --provider deepseek --model deepseek-chat -p "hello"
 
 # With custom iterations
 ./cortex-mk3 --iterations 30 --raw --manifest-dir /path/to/manifests -p "do stuff"
