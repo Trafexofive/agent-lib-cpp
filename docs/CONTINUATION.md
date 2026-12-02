@@ -3,6 +3,31 @@
 You are continuing work on Cortex-Prime MK3, a C++ agent runtime.
 This is a handoff from ~42 commits across a tuning/building/testing sprint.
 
+## BUILD / VERIFY — read this first
+
+```
+make all -j$(nproc)     # build (touching a shared header = ~3 min on 20 cores)
+make install            # REQUIRED: the PATH binary is ~/.local/bin/cortex-mk3
+make test-compaction    # compaction invariants (16 assertions)
+make test-pill          # pill dock geometry (colour-blind-terminal proof)
+make eval               # live headless evals on deepseek-v4.1-flash, cheap
+make chat-draw-bench    # per-frame chat draw + ctx-meter cost
+```
+
+**`make install` is not optional.** Rebuilding only refreshes the repo binary;
+the operator runs `cortex-mk3` from PATH. A whole cycle was lost to this once.
+If a change "does nothing", check the binary timestamp first.
+
+Profiling: `CORTEX_FRAME_LOG=/tmp/f.log` appends slow frames with the section
+name plus any ScopedProbe over 2ms. Dev mode shows `idle Nms` / `Nms Mfps` in
+the app bar. FPS counts *presents*: an idle app correctly presents little, so a
+low number there is not a slow loop.
+
+Provider gotchas (opencode-go): requests need `x-opencode-session`; `top_k` is
+rejected; `OPENCODE_GO_API_KEY` must win over the Zen key; the model window
+lives in `limit.context`, not `context_length`. Free tier is only `beam-free`
+(never emits an action — unusable) and `iceman-contributor-free` (works, needs
+`completion_policy: promote`).
 ## PROJECT
 
 ```

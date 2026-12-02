@@ -332,3 +332,33 @@ the schema split because the ledger is what makes any policy change auditable.
 - Trim and compaction share one `FilterPolicy` with no field-dropping adapter.
 - One real long session demonstrably shows: same answers under `aggressive` as
   under `none` on tasks that need the sources.
+
+---
+
+## 11. Progress log
+
+| Item | State | Evidence |
+|------|-------|----------|
+| A1 result/response keep | **done** | `result:{keep:all}` protects System lines; asserted in `make test-compaction` |
+| A1.3/A1.4 kind→policy table, load-time tag validation | pending | still implicit fallthrough + unvalidated tag keys |
+| A2.1 elision marker w/ sizes | **done** | `…[elided 8.1KB of 9.1KB]` |
+| A2.2/A2.3/A2.4 marker discipline | partial | marker emitted, address + debug assert + budget accounting pending |
+| A3.3 Instruction inviolable | **done** | User/Parent protected before tag policy; gate asserts it |
+| A3 source class for *Source*/*Narrative*/*Chrome* | partial | error results protected; explicit `SourceClass` enum pending |
+| A3.4 never_drop demoted to additive | pending | |
+| A4 action↔result pairing | **done** | id groups kept whole; `pairedRescued` measured |
+| A6 idempotence | **done** | compact-twice byte-identical |
+| A7 measured accounting | **done** | bytes/tokens before-after, elidedLines, pairedRescued |
+| A8 archive atomicity + fail-closed | pending | last hole: a marker can point at a failed write |
+| E1 gate | **partial (done)** | `make test-compaction`, 16 assertions |
+| E2 property/fuzz | pending | |
+| C1 context ledger | pending | note is still count-only |
+| C2 ctx:// retrieval via context_peek | pending | |
+| B1 filter/trigger split, shared with trim | pending | `asCompaction()` still drops fields |
+| B2/B3/B4 profiles-as-data, loud validation, safe defaults | pending | |
+| C3 real summarize_llm | pending | still aliased to rules |
+| D1/D2/D3 observability + replay | pending | |
+| F1..F4 migration + manifest audit | pending | |
+
+Next up: **A8** (archive fail-closed), then **A1.3/A1.4**, **A3 SourceClass**,
+then C1+C2 (ledger + retrieval) which is what makes the policy surface auditable.

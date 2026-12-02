@@ -191,3 +191,46 @@ Results append line-by-line. Each `harvestPendingTools()` call pushes new lines 
 ---
 
 *Last updated: 2026-08-18 | hang-kill (process::run only) + chat contrast/composer + agenda resync*
+
+
+---
+
+## Session 2026-12-01 — providers, TUI, compaction trust, coder agent
+
+22 commits (`0b758a4..d9764cb`) plus 2 in inkcell. Everything below was verified
+by a build + a live run, not by inspection.
+
+### Shipped
+
+| Area | What changed |
+|------|--------------|
+| Providers | opencode-go: `x-opencode-session` header on chat + models (fixes `MissingSessionID` 400), `OPENCODE_GO_API_KEY` takes precedence over the Zen key, `top_k` no longer sent (upstream rejects it), `limit.context` parsed (1M windows were reading as 64K). |
+| Catalog | `knownContextWindow` refreshed with the live go catalog; footer ctx meter now seeds from the provider window instead of a hardcoded 128k. |
+| Engine | FPS derived from present period (was truncated work-time and decayed to 0); idle select no longer capped at 100ms (was a hard 10 presents/sec ceiling); `FrameStats.draw_ms` split out. |
+| TUI shell | App-bar / info-strip / hint-row narrow-layout collisions fixed; 60Hz poll; frame readout says `idle Nms` when parked (presents/sec was misleading). |
+| Nav pill | Rewritten from the calendar's dock; label fill and bottom bar now share one span. No half-block glyphs. |
+| Settings | The real `inkcell::widgets::SettingsPage` (calendar's live widget), sections LOOK/CHAT/CHROME/SESSION/INFO/ACTIONS/DEV. `focus_sidebar` added to inkcell. |
+| Zen | Timer-driven retraction actually paints now (nothing marked the clock at expiry); footer slides with the pill reveal. |
+| Sessions page | Live-first ordering, viewport-derived columns, armed sessions surfaced, actionable empty state. |
+| Help | `section_help.hpp`: per-section key cards ported from the calendar's contextual help; F1 opens, flat chrome, blanks the page behind. |
+| Chat | Blank-transcript empty state restored; session id labelled in the footer. |
+| Compaction | Truthful elision markers, inviolable user/parent instructions, protected error results, action↔result pairing, idempotent markers, measured accounting. |
+| Coder agent | Promoted from `stage/` to first-class `manifests/agents/coder` (it was undiscoverable); live model ids; scouts on the free tier. |
+| Run loop | `completion_policy: promote` implemented in the stall path — it was enum-only, consulted in one salvage branch. |
+| Maintainability | `run_loop_state.hpp` (Limits/CompletionPolicy/State) out of the 646-line `runLoop`; `chat_metrics.hpp` names the chat scene's magic numbers; contract banners on `on_key`/`draw`. |
+| Gates | `make test-pill`, `make test-compaction`, `make eval` (live assertion-based evals). |
+
+### Verified operational facts (do not re-derive these)
+
+- **`make install` is required.** `cortex-mk3` on PATH is `~/.local/bin`; rebuilding only the repo binary is invisible to the operator. This burned a whole cycle.
+- **Free Go tier = `beam-free` + `iceman-contributor-free` only.** `hungerg-free`/`hy4-flash-free` appear on the anonymous listing but are not licensed to the key.
+- **`beam-free` is unusable** (never emits an action). **`iceman-contributor-free` works** but closes with a thought — needs `completion_policy: promote`.
+- **Draw cost**: reliably 2ms on Home/Sessions/Settings, 12-14ms on Manifests/Workflows/Relics. Discovery is cached now; `drawKindRegistry` measured 10.2ms via ScopedProbe.
+- **Profiling tools**: `CORTEX_FRAME_LOG=/tmp/f.log` (per-frame + per-probe), dev-mode app-bar readout, `make chat-draw-bench`.
+- **Sessions are lazy**: no file until a turn writes content, so the Sessions page shows nothing after `n` unless the armed row is surfaced.
+
+### Open decisions (need the operator)
+
+1. **Model-switch persistence**: the TUI writes the selected model into `manifests/agents/default/agent.yml`, mutating a VCS-tracked file. Should it write session/prefs state instead?
+2. **exec default timeout is 30s** — too low for real builds; the coder agent hit it and diagnosed it. Raise it or warn.
+3. Marker address form (`ctx://`), archive sink (file), trim inheritance (protection classes only) — locked in COMPACTION_PLAN §8.
