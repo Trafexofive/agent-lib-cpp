@@ -102,13 +102,16 @@ class MainScene final : public BaseScene {
         const bool pillMaster = model_->navPillEnabled;
         const int hideMs = model_->navPillHideMs;
         const bool zen = model_->zenMode;
-        if (dash.lastNavActivityMs <= 0)
+        // Seed the clock once, but never while the operator has explicitly hidden
+        // the chrome (zen on): reseeding would instantly mark it hot again.
+        if (dash.lastNavActivityMs <= 0 && !dash.chromeHiddenNow)
             dash.lastNavActivityMs = model::DashboardState::nowMs();
         const int64_t idle =
             model::DashboardState::nowMs() - dash.lastNavActivityMs;
-        const bool navHot = dash.focus == model::DashboardFocus::Dock ||
-                            dash.navAnimating() ||
-                            (hideMs > 0 ? idle < hideMs : true);
+        const bool navHot = !dash.chromeHiddenNow &&
+                            (dash.focus == model::DashboardFocus::Dock ||
+                             dash.navAnimating() ||
+                             (hideMs > 0 ? idle < hideMs : true));
 
         // App bar: always on when not zen; in zen only while nav is "hot".
         bool wantBar = !zen || navHot || dash.searchMode || !dash.notice.empty() ||
@@ -200,8 +203,9 @@ class MainScene final : public BaseScene {
 
         // Contextual help last: it is modal-ish and must sit above the pill.
         if (model_->helpVisible)
-            chat::drawHelpOverlay(surface, full,
-                                  model::sectionHelpRegistry(dash.section));
+            chat::drawHelpOverlay(
+                surface, full, model::sectionHelpRegistry(dash.section),
+                (std::string("HELP  ·  ") + model::sectionDisplayName(dash.section)).c_str());
         components::drawCmdPalette(surface, full, model_->cmdPalette);
     }
 

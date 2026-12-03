@@ -498,7 +498,14 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                     return true;
                 }
                 model_->zenMode = !model_->zenMode;
-                dash.bumpNavActivity();
+                // Turning zen ON must take effect now. Bumping nav activity here
+                // marked the chrome "hot" for the whole hide window, so the toggle
+                // looked like it did nothing for three seconds.
+                if (model_->zenMode) {
+                    dash.chromeHiddenNow = true;
+                } else {
+                    dash.bumpNavActivity();  // zen off: bring the chrome back
+                }
                 dash.flashNotice(model_->zenMode ? "zen on · pill auto-hides"
                                                  : "zen off · pill always up");
                 persistUiPrefs(*model_);

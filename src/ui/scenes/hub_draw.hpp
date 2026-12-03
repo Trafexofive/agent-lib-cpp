@@ -290,20 +290,32 @@ inline void MainScene::drawHome(inkcell::Surface& surface, inkcell::Rect frame) 
 
 inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect frame) const {
     const auto& dash = model_->dashboard;
+    const std::string& liveId = model_->activeSessionId;
     const bool liveTurn = model_->running;
 
-    // ── Header: title + at-a-glance counts ────────────────────────────────
+    // ── Composition ───────────────────────────────────────────────────────
+    // Three tiers instead of one layout squeezed three ways:
+    //   wide   (>=96) list + a real detail pane side by side
+    //   medium (64..95) list full width + a compact detail footer
+    //   narrow (<64) one line per session, no columns, no detail
+    enum class Tier { Wide, Medium, Narrow };
+    const Tier tier = frame.w >= 96 ? Tier::Wide
+                    : frame.w >= 64 ? Tier::Medium
+                                    : Tier::Narrow;
+    const bool showColumns = tier != Tier::Narrow;
+
+    // ── Header ────────────────────────────────────────────────────────────
     surface.text({frame.x, frame.y}, "SESSIONS", theme::bright());
     {
-        int disk = 0, armed = 0;
-        for (const auto& s : dash.sessions) {
+        int onDisk = 0, armed = 0;
+        for (const auto& s : dash.sessions)
             if (s.id == dash.armedSessionId && s.turnCount == 0) ++armed;
-            else ++disk;
-        }
-        std::string stat = "  " + std::to_string(disk) + " on disk";
-        if (armed > 0) stat += "  ·  " + std::to_string(armed) + " armed";
-        if (!model_->activeSessionId.empty()) stat += liveTurn ? "  ·  1 live" : "  ·  1 open";
-        if (dash.searchMode || !dash.searchQuery.empty()) stat += "  ·  /" + dash.searchQuery;
+            else ++onDisk;
+        std::string stat = "  " + std::to_string(onDisk) + " on disk";
+        if (armed > 0) stat += "  \u00b7  " + std::to_string(armed) + " armed";
+        if (!liveId.empty()) stat += liveTurn ? "  \u00b7  1 live" : "  \u00b7  1 open";
+        if (dash.searchMode || !dash.searchQuery.empty())
+            stat += "  \u00b7  /" + dash.searchQuery;
         surface.text({frame.x + 9, frame.y},
                      inkcell::text::truncate(stat, frame.w - 9), theme::italic_dim());
     }
@@ -311,17 +323,16 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
     int y = frame.y + 2;
     if (dash.sessions.empty()) {
         surface.text({frame.x, y++}, "No sessions yet.", theme::text());
-        surface.text({frame.x, y++}, "  n   start a new one", theme::muted());
-        surface.text({frame.x, y++}, "  j/k move once a row exists   /  filter", theme::muted());
+        surface.text({frame.x, y++}, "  n    start one \u2014 it arms here until the first turn",
+                     theme::muted());
+        surface.text({frame.x, y++}, "  a    browse agents to launch", theme::muted());
         return;
     }
 
-    // ── Ordering: live first, then most recently touched. Disk order is an
-    // implementation detail and made the list feel random. ────────────────
+    // ── Ordering: live first, then most recently touched ──────────────────
     std::vector<int> order;
     order.reserve(dash.sessions.size());
     for (int i = 0; i < static_cast<int>(dash.sessions.size()); ++i) order.push_back(i);
-    const std::string& liveId = model_->activeSessionId;
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
         const auto& sa = dash.sessions[static_cast<size_t>(a)];
         const auto& sb = dash.sessions[static_cast<size_t>(b)];
@@ -331,27 +342,26 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         return sa.updated > sb.updated;
     });
 
-    const bool wide = frame.w >= 64;
-    const int previewH = (frame.h >= 18 && wide) ? 3 : 0;
-    const int listBottom = frame.bottom() - 1 - previewH;
+    // ── Geometry ──────────────────────────────────────────────────────────
+    const int detailW = tier == Tier::Wide ? std::min(38, frame.w / 3) : 0;
+    const int listW = frame.w - detailW - (detailW > 0 ? 2 : 0);
+    const int footerRow = frame.bottom() - 1;
+    const int listBottom = (tier == Tier::Medium) ? frame.bottom() - 4 : footerRow;
 
-    // ── Column geometry from the viewport, not magic offsets ──────────────
-    // LEFT(caret+dot) AGENT TURNS UPDATED TITLE(flex). Fixed right columns so
-    // the eye can scan turns/time without the title pushing them around.
     const int caretW = 1;
     const int dotW = 2;
-    const int agentW = wide ? 12 : 0;
-    const int turnsW = 6;
-    const int whenW = 11;
+    const int agentW = showColumns ? 11 : 0;
+    const int turnsW = showColumns ? 5 : 0;
+    const int whenW = showColumns ? 10 : 0;
     const int xDot = frame.x + caretW;
     const int xAgent = xDot + dotW;
-    const int xTitle = xAgent + agentW + 1;
-    const int xTurns = frame.x + frame.w - turnsW - whenW - 2;
-    const int xWhen = frame.x + frame.w - whenW;
-    const int titleW = std::max(8, xTurns - xTitle - 2);
+    const int xTitle = xAgent + agentW + (agentW ? 1 : 0);
+    const int xTurns = frame.x + listW - turnsW - whenW - 2;
+    const int xWhen = frame.x + listW - whenW;
+    const int titleW = std::max(10, xTurns - xTitle - 1);
 
-    if (wide && y < listBottom) {
-        auto head = theme::dim();
+    if (showColumns && y < listBottom) {
+        const auto head = theme::dim();
         surface.text({xAgent, y}, "AGENT", head);
         surface.text({xTitle, y}, "TITLE", head);
         surface.text({xTurns, y}, "TURNS", head);
@@ -359,14 +369,16 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         ++y;
     }
 
-    int visible = std::max(1, listBottom - y);
+    // ── Scroll window ─────────────────────────────────────────────────────
     int selPos = 0;
     for (int i = 0; i < static_cast<int>(order.size()); ++i)
         if (order[static_cast<size_t>(i)] == dash.sessionIndex) { selPos = i; break; }
+    const int visible = std::max(1, listBottom - y);
     int start = std::max(0, std::min(selPos - visible / 2,
                                      static_cast<int>(order.size()) - visible));
     if (start < 0) start = 0;
 
+    // ── List ──────────────────────────────────────────────────────────────
     const auto* sel = dash.selectedSession();
     for (int row = start; row < static_cast<int>(order.size()) && y < listBottom; ++row) {
         const int i = order[static_cast<size_t>(row)];
@@ -374,11 +386,12 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         const bool selected = i == dash.sessionIndex;
         const bool active = !liveId.empty() && s.id == liveId;
         const bool armedRow = s.id == dash.armedSessionId && s.turnCount == 0;
+
         auto rowBg = selected ? theme::panel_3() : active ? theme::panel_2() : theme::panel_bg();
-        surface.fill({frame.x, y, frame.w, 1}, " ", rowBg);
+        surface.fill({frame.x, y, listW, 1}, " ", rowBg);
         if (selected) surface.text({frame.x, y}, "\u258c", theme::cyan().with_bg(rowBg.bg));
 
-        // Status dot: live beats open beats armed beats idle.
+        // Status: live > open > armed > idle. One glyph, one colour.
         const char* dot = "\u00b7";
         auto dotSt = theme::dim();
         if (active && liveTurn) { dot = "\u25cf"; dotSt = theme::green(); }
@@ -387,56 +400,126 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         surface.text({xDot, y}, dot, dotSt.with_bg(rowBg.bg));
 
         std::string label = !s.title.empty() ? s.title : suffix(s.id);
-        if (armedRow) label = "(new \u00b7 armed)";
-        const std::string turns = std::to_string(s.turnCount) + "t";
-        const std::string when = model::relativeTimeAgo(s.updated);
         auto st = (selected ? theme::bright() : theme::text()).with_bg(rowBg.bg);
         if (active || armedRow) st.bold = true;
 
-        if (wide) {
+        if (showColumns) {
             surface.text({xAgent, y},
                          inkcell::text::truncate(nonempty(s.agentName, "?"), agentW), st);
-            std::string title = label;
+            std::string title = armedRow ? "(new \u00b7 armed)" : label;
             if (active && liveTurn) title += "  \u00b7 live";
-            surface.text({xTitle, y}, inkcell::text::truncate(title, titleW), st);
-            surface.text({xTurns, y}, inkcell::text::truncate(turns, turnsW),
+            surface.text({xTitle, y}, inkcell::text::truncate(title, titleW),
+                         armedRow ? theme::amber().with_bg(rowBg.bg) : st);
+            surface.text({xTurns, y}, std::to_string(s.turnCount) + "t",
                          theme::dim().with_bg(rowBg.bg));
-            surface.text({xWhen, y}, inkcell::text::truncate(when, whenW),
+            surface.text({xWhen, y},
+                         inkcell::text::truncate(model::relativeTimeAgo(s.updated), whenW),
                          theme::dim().with_bg(rowBg.bg));
         } else {
-            std::string one = std::string(active ? "\u25cf " : "") + label + "  " +
-                              nonempty(s.agentName, "?") + "  " + turns + "  " + when;
+            std::string one = std::string(armedRow ? "(new) " : "") + label;
+            if (active && liveTurn) one += " \u00b7 live";
+            one += "  " + nonempty(s.agentName, "?");
+            if (s.turnCount) one += "  " + std::to_string(s.turnCount) + "t";
             surface.text({xDot + dotW, y},
-                         inkcell::text::truncate(one, frame.w - dotW - 1), st);
+                         inkcell::text::truncate(one, listW - dotW - 1), st);
         }
         ++y;
     }
 
-    if (previewH > 0 && sel) {
-        const int py = frame.bottom() - 1 - previewH;
-        surface.text({frame.x, py}, "PREVIEW", theme::violet());
-        std::string p1 = nonempty(sel->title, suffix(sel->id));
-        if (!sel->agentName.empty()) p1 += "  \u00b7  " + sel->agentName;
-        if (!sel->model.empty()) p1 += "  \u00b7  " + sel->model;
-        surface.text({frame.x + 9, py}, inkcell::text::truncate(p1, frame.w - 9),
-                     theme::text());
-        std::string p2 = std::to_string(sel->turnCount) + " turns  \u00b7  " +
-                         model::relativeTimeAgo(sel->updated) + "  \u00b7  id " +
-                         suffix(sel->id);
-        if (sel->hasUiTimeline) p2 += "  \u00b7  ui timeline";
-        if (py + 1 < frame.bottom() - 1)
-            surface.text({frame.x + 9, py + 1},
-                         inkcell::text::truncate(p2, frame.w - 9), theme::dim());
+    // ── Detail pane (wide) ────────────────────────────────────────────────
+    // A session is not just a title: agent, model, turn count, age and what the
+    // keys do belong in view, not in a three-line footer.
+    if (tier == Tier::Wide && sel) {
+        const int dx = frame.x + listW + 2;
+        // Start below the list header row; a rule on the header row reads as
+        // a strikethrough over the column titles.
+        const int dy0 = frame.y + 3;
+        const int dw = detailW;
+        const int dh = frame.bottom() - dy0 - 1;
+        if (dw >= 20 && dh >= 6) {
+            surface.fill({dx, dy0, dw, dh}, " ", theme::panel_bg());
+            surface.hline({dx, dy0}, dw, "\u2500", theme::panel_3());
+            int dy = dy0 + 1;
+            const bool armedRow = sel->id == dash.armedSessionId && sel->turnCount == 0;
+            const bool active = !liveId.empty() && sel->id == liveId;
+
+            // Title, wrapped to at most two lines so long prompts stay readable.
+            {
+                auto lines = chat::wrapWordsLossless(
+                    nonempty(sel->title, suffix(sel->id)), dw);
+                int shown = 0;
+                for (const auto& ln : lines) {
+                    if (shown >= 2 || dy >= dy0 + dh - 8) break;
+                    surface.text({dx, dy++}, ln, theme::bright());
+                    ++shown;
+                }
+            }
+            surface.text({dx, dy++},
+                         inkcell::text::truncate(
+                             nonempty(sel->agentName, "?") + "  \u00b7  " +
+                                 nonempty(sel->model, "model unknown"),
+                             dw),
+                         theme::kindAccent("agent", true));
+            if (dy < dy0 + dh) ++dy;
+
+            auto field = [&](const char* k, const std::string& v, inkcell::Style vs) {
+                if (dy >= dy0 + dh - 3) return;
+                surface.text({dx, dy}, k, theme::dim());
+                constexpr int kLabelCol = 9;  // longest label + gap
+                surface.text({dx + kLabelCol, dy},
+                             inkcell::text::truncate(v, std::max(0, dw - kLabelCol)),
+                             vs);
+                ++dy;
+            };
+            field("turns", std::to_string(sel->turnCount), theme::text());
+            field("updated", model::relativeTimeAgo(sel->updated), theme::text());
+            {
+                std::string sid = sel->id;
+                if (sid.size() > 14) sid = "\u2026" + sid.substr(sid.size() - 13);
+                field("id", sid, theme::dim());
+            }
+            if (sel->hasUiTimeline) field("view", "ui timeline", theme::text());
+
+            if (dy < dy0 + dh - 4) {
+                ++dy;
+                surface.hline({dx, dy++}, dw, "\u2500", theme::panel_3());
+                surface.text({dx, dy++}, armedRow ? "ARMED" : (active ? "OPEN" : "ACTIONS"),
+                             armedRow ? theme::amber() : theme::violet());
+                if (armedRow) {
+                    surface.text({dx, dy++}, "\u21b5  start the first turn", theme::text());
+                    surface.text({dx, dy++}, "d  discard", theme::text());
+                } else {
+                    surface.text({dx, dy++}, "\u21b5  resume", theme::text());
+                    surface.text({dx, dy++}, "f  fork   d  delete", theme::text());
+                    if (active && liveTurn)
+                        surface.text({dx, dy++}, "k  stop the running turn", theme::amber());
+                }
+            }
+        }
+    }
+
+    // ── Compact detail (medium): two lines under the list ─────────────────
+    if (tier == Tier::Medium && sel) {
+        const int py = frame.bottom() - 3;
+        surface.hline({frame.x, py}, frame.w, "\u2500", theme::panel_3());
+        std::string l1 = nonempty(sel->title, suffix(sel->id));
+        surface.text({frame.x, py + 1}, inkcell::text::truncate(l1, frame.w), theme::bright());
+        std::string l2 = nonempty(sel->agentName, "?") + "  \u00b7  " +
+                         nonempty(sel->model, "model unknown") + "  \u00b7  " +
+                         std::to_string(sel->turnCount) + " turns  \u00b7  " +
+                         model::relativeTimeAgo(sel->updated) + "  \u00b7  " + suffix(sel->id);
+        surface.text({frame.x, py + 2},
+                     inkcell::text::truncate(l2, frame.w), theme::dim());
     }
 
     // ── Key hints ─────────────────────────────────────────────────────────
-    if (frame.bottom() - 1 >= frame.y)
-        surface.text({frame.x, frame.bottom() - 1},
-                     inkcell::text::truncate(
-                         "j/k move  \u00b7  \u21b5 resume  \u00b7  n new  \u00b7  f fork  \u00b7  d delete  \u00b7  / filter",
-                         frame.w),
-                     theme::italic_dim());
-    (void)liveTurn;
+    if (footerRow >= frame.y) {
+        const char* hints = (tier == Tier::Narrow)
+            ? "j/k  \u21b5 resume  n new  / filter"
+            : "j/k move  \u00b7  \u21b5 resume  \u00b7  n new  \u00b7  f fork  \u00b7  d delete  \u00b7  / filter";
+        surface.text({frame.x, footerRow},
+                     inkcell::text::truncate(hints, frame.w), theme::italic_dim());
+    }
 }
 inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect frame) const {
     const auto& dash = model_->dashboard;

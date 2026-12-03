@@ -75,6 +75,10 @@ struct UiPrefState {
     // Workflow page reopen at the zoom/pan you left it at — no more resetting
     // to the overview every time you jump in and out.
     std::vector<WfCamPref> wfCams;
+    // Sessions page memory, so reopening the app lands where you left it.
+    // Keyed by id (ordering is live-first and shifts between launches).
+    std::string cursorSessionId;
+    std::string sessionFilter;
 };
 
 // Expand ~ to $HOME on the given path. Empty / already-absolute / no-~
@@ -283,6 +287,8 @@ inline void loadUiPrefs() {
     shad.keepLiveOnCwdChange = jsonGetBool(body, "keep_live_on_cwd_change", false);
     shad.globalSessions = jsonGetBool(body, "global_sessions", false);
     shad.uiDevMode = jsonGetBool(body, "ui_dev_mode", false);
+    shad.cursorSessionId = jsonGetString(body, "cursor_session_id");
+    shad.sessionFilter = jsonGetString(body, "session_filter");
     // wf_cams: entries split by 0x1e, fields by 0x1f (control chars never
     // appear in manifest paths). path|zoomX100|x|y|focus.
     {
@@ -351,6 +357,11 @@ inline void applyUiPrefsToModel(Model& model) {
     model.keepLiveOnCwdChange = s.keepLiveOnCwdChange;
     model.globalSessions = s.globalSessions;
     model.uiDevMode = s.uiDevMode;
+    // Restore the Sessions page position and filter. The list is refreshed
+    // after this runs, so resolve the remembered id here and let the first
+    // refreshSessions() land on it.
+    model.dashboard.pendingSessionCursorId = s.cursorSessionId;
+    if (!s.sessionFilter.empty()) model.dashboard.searchQuery = s.sessionFilter;
 }
 
 template <typename Model>
@@ -373,6 +384,15 @@ inline void captureUiPrefsFromModel(const Model& model) {
     s.keepLiveOnCwdChange = model.keepLiveOnCwdChange;
     s.globalSessions = model.globalSessions;
     s.uiDevMode = model.uiDevMode;
+    // Remember where the operator was, by id. Guard the index: the list can
+    // shrink between a keystroke and a save.
+    {
+        const auto& dash = model.dashboard;
+        if (dash.sessionIndex >= 0 &&
+            dash.sessionIndex < static_cast<int>(dash.sessions.size()))
+            s.cursorSessionId = dash.sessions[static_cast<size_t>(dash.sessionIndex)].id;
+        s.sessionFilter = dash.searchQuery;
+    }
 }
 
 // Cached copies of the name-y gfx values, snapshotted during normal saves so
@@ -412,6 +432,8 @@ inline std::string serializeUiPrefs(const std::string& themeName,
         << "  \"keep_live_on_cwd_change\": " << (s.keepLiveOnCwdChange ? "true" : "false") << ",\n"
         << "  \"global_sessions\": " << (s.globalSessions ? "true" : "false") << ",\n"
         << "  \"ui_dev_mode\": " << (s.uiDevMode ? "true" : "false") << ",\n"
+        << "  \"cursor_session_id\": \"" << s.cursorSessionId << "\",\n"
+        << "  \"session_filter\": \"" << s.sessionFilter << "\",\n"
         << "  \"wf_cams\": \"";
     for (size_t i = 0; i < s.wfCams.size(); ++i) {
         const auto& c = s.wfCams[i];

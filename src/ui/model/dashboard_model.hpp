@@ -102,6 +102,10 @@ struct DashboardState {
 
     // Last actionable yank (launch cmd) — `y` re-emits to notice.
     std::string yankBuffer;
+    // Restored from ui.json; consumed once by refreshSessions() so the Sessions
+    // page reopens on the row the operator left. Id, not index: the list is
+    // re-sorted live-first every launch.
+    std::string pendingSessionCursorId;
 
     std::vector<session::SessionManager::SessionInfo> sessions;
     std::vector<catalog::ManifestEntry> manifests;
@@ -317,7 +321,14 @@ struct DashboardState {
         bumpNavActivity();
     }
 
-    void bumpNavActivity() { lastNavActivityMs = nowMs(); }
+    // Set when zen is switched on: hide the chrome immediately instead of
+    // waiting out the nav-hide window. Any real nav activity clears it, which
+    // is what makes the bar and pill come back when the operator moves.
+    bool chromeHiddenNow = false;
+    void bumpNavActivity() {
+        chromeHiddenNow = false;
+        lastNavActivityMs = nowMs();
+    }
 
     void requestPillReveal(float target) {
         target = target < 0.f ? 0.f : (target > 1.f ? 1.f : target);
@@ -453,6 +464,17 @@ struct DashboardState {
                     hit.push_back(std::move(s));
             }
             sessions = std::move(hit);
+        }
+        // One-shot restore: land on the remembered session, then forget it so
+        // normal navigation is never fought by a stale preference.
+        if (!pendingSessionCursorId.empty()) {
+            for (int i = 0; i < static_cast<int>(sessions.size()); ++i) {
+                if (sessions[static_cast<size_t>(i)].id == pendingSessionCursorId) {
+                    sessionIndex = i;
+                    break;
+                }
+            }
+            pendingSessionCursorId.clear();
         }
         if (sessions.empty())
             sessionIndex = 0;

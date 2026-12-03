@@ -200,7 +200,13 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
         const PendingRoute route = model->pendingRoute;
         if (route == PendingRoute::None) return;
         model->clearRoute();
-        if (pendingRoutePersistBefore(route)) model->persistUiTimeline();
+        if (pendingRoutePersistBefore(route)) {
+            model->persistUiTimeline();
+            // Route transitions are the only place a quit can happen, so this is
+            // where app state must reach disk: cursor, filter, theme, chrome. Any
+            // quit path (q, sys.quit, a scene action) funnels through here.
+            persistUiPrefs(*model);
+        }
         const char* action = pendingRouteAction(route);
         if (action && action[0]) app.engine().post_action(inkcell::Action{action});
     });

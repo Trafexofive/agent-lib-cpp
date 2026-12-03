@@ -1081,7 +1081,8 @@ inline void drawTranscript(inkcell::Surface& surface, inkcell::Rect body, const 
 }
 
 inline void drawHelpOverlay(inkcell::Surface& surface, inkcell::Rect page,
-                            const inkcell::CommandRegistry& reg) {
+                            const inkcell::CommandRegistry& reg,
+                            const char* title = "HELP") {
     // Data-driven help from inkcell CommandRegistry (dogfood F8).
     int width = std::max(48, std::min(page.w - 4, 78));
     int height = std::max(20, std::min(page.h - 2, 28));
@@ -1109,7 +1110,7 @@ inline void drawHelpOverlay(inkcell::Surface& surface, inkcell::Rect page,
         return theme::bright();
     };
 
-    surface.text({x, y++}, "HELP", theme::bright());
+    surface.text({x, y++}, std::string(title), theme::bright());
     surface.text({x, y++},
                  inkcell::text::truncate(std::string("theme ") + theme::name() +
                                              "  ·  " + std::to_string(reg.size()) +

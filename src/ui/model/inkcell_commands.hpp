@@ -76,7 +76,11 @@ inline std::vector<std::string> registryCategoryOrder(const inkcell::CommandRegi
         if (std::find(order.begin(), order.end(), cat) == order.end()) order.push_back(cat);
     };
     // Preferred Cortex groups first
-    for (const char* pref : {"NAV", "CHAT", "ACTION", "SLASH", "PROMPT", "SYSTEM", "general"})
+    // Contextual help must lead with the view you are in. The calendar card
+    // works because it describes the current screen first; a generic NAV dump
+    // on top is just a footer legend with extra steps.
+    for (const char* pref : {"THIS VIEW", "GLOBAL", "NAV", "CHAT", "ACTION",
+                              "SLASH", "PROMPT", "SYSTEM", "general"})
         push(pref);
     for (const auto& c : reg.all()) push(c.category);
     // Drop empties that never appeared

@@ -33,67 +33,77 @@ inline void addHelp(inkcell::CommandRegistry& reg, const char* category, const c
 
 // Keys that work on the hub regardless of section.
 inline void addHubGlobalHelp(inkcell::CommandRegistry& reg) {
-    addHelp(reg, "NAV", "g", "Home", "hub landing");
-    addHelp(reg, "NAV", "s", "Sessions", "resume, fork, delete");
-    addHelp(reg, "NAV", "a", "Manifests", "agents, tools, relics, workflows");
-    addHelp(reg, "NAV", "w", "Workflows", "list plus canvas stage");
-    addHelp(reg, "NAV", "l", "Relics", "service registry");
-    addHelp(reg, "NAV", "?", "Settings", "workspace settings");
-    addHelp(reg, "NAV", "Tab", "Next section", "ctrl-j / ctrl-k move the pill");
-    addHelp(reg, "SYSTEM", "z", "Zen", "retract header and footer");
-    addHelp(reg, "SYSTEM", "T", "Theme", "graphite / neon");
-    addHelp(reg, "SYSTEM", "b", "Field", "toggle animated backdrop");
-    addHelp(reg, "SYSTEM", "R", "Refresh", "re-read manifests and sessions");
-    addHelp(reg, "SYSTEM", "q", "Quit", "");
+    // The pill already shows every nav key; repeating them here would eat the
+    // space the contextual rows need. Only keys the pill does NOT advertise.
+    addHelp(reg, "GLOBAL", "Tab", "Next section", "ctrl-j / ctrl-k move the pill");
+    addHelp(reg, "GLOBAL", "z", "Zen", "retract header and footer");
+    addHelp(reg, "GLOBAL", "T", "Theme", "graphite / neon");
+    addHelp(reg, "GLOBAL", "b", "Field", "toggle animated backdrop");
+    addHelp(reg, "GLOBAL", "R", "Refresh", "re-read manifests and sessions");
+    addHelp(reg, "GLOBAL", "F1", "This card", "? or Esc closes");
+    addHelp(reg, "GLOBAL", "q", "Quit", "state is saved on the way out");
 }
 
+// Display name for the card title, so help announces where it is.
+inline const char* sectionDisplayName(DashboardSection s) {
+    switch (s) {
+        case DashboardSection::Home: return "Home";
+        case DashboardSection::Sessions: return "Sessions";
+        case DashboardSection::Manifests: return "Manifests";
+        case DashboardSection::Workflows: return "Workflows";
+        case DashboardSection::Tools: return "Tools";
+        case DashboardSection::Relics: return "Relics";
+        case DashboardSection::Settings: return "Settings";
+        default: return "Hub";
+    }
+}
 // Per-section keys, mirroring what each draw/handler actually implements.
 inline inkcell::CommandRegistry sectionHelpRegistry(DashboardSection section) {
     inkcell::CommandRegistry reg;
     switch (section) {
         case DashboardSection::Home:
-            addHelp(reg, "HOME", "j/k", "Move", "over actions and recents");
-            addHelp(reg, "HOME", "Enter", "Act", "open the focused action");
-            addHelp(reg, "HOME", "n", "New session", "arm a session and open chat");
-            addHelp(reg, "HOME", "/", "Sessions", "jump to the session list with a filter");
+            addHelp(reg, "THIS VIEW", "j/k", "Move", "over actions and recents");
+            addHelp(reg, "THIS VIEW", "Enter", "Act", "open the focused action");
+            addHelp(reg, "THIS VIEW", "n", "New session", "arm a session and open chat");
+            addHelp(reg, "THIS VIEW", "/", "Sessions", "jump to the session list with a filter");
             break;
         case DashboardSection::Sessions:
-            addHelp(reg, "SESSIONS", "j/k", "Move", "session rows");
-            addHelp(reg, "SESSIONS", "Enter", "Resume", "load the selected session");
-            addHelp(reg, "SESSIONS", "n", "New", "arm a new session");
-            addHelp(reg, "SESSIONS", "f", "Fork", "copy the session and continue");
-            addHelp(reg, "SESSIONS", "d", "Delete", "remove the session record");
-            addHelp(reg, "SESSIONS", "e", "Export", "write the session out");
-            addHelp(reg, "SESSIONS", "k", "Kill live", "stop the running turn");
-            addHelp(reg, "SESSIONS", "/", "Filter", "type to narrow the list");
+            addHelp(reg, "THIS VIEW", "j/k", "Move", "session rows");
+            addHelp(reg, "THIS VIEW", "Enter", "Resume", "load the selected session");
+            addHelp(reg, "THIS VIEW", "n", "New", "arm a new session");
+            addHelp(reg, "THIS VIEW", "f", "Fork", "copy the session and continue");
+            addHelp(reg, "THIS VIEW", "d", "Delete", "remove the session record");
+            addHelp(reg, "THIS VIEW", "e", "Export", "write the session out");
+            addHelp(reg, "THIS VIEW", "k", "Kill live", "stop the running turn");
+            addHelp(reg, "THIS VIEW", "/", "Filter", "type to narrow the list");
             break;
         case DashboardSection::Manifests:
-            addHelp(reg, "MANIFESTS", "j/k", "Move", "manifest rows");
-            addHelp(reg, "MANIFESTS", "Enter", "Open", "launch agent / page");
-            addHelp(reg, "MANIFESTS", "Tab", "Canvas", "toggle workflow canvas focus");
-            addHelp(reg, "MANIFESTS", "r", "Resume", "resume last workflow");
-            addHelp(reg, "MANIFESTS", ".", "Frame", "fit canvas to selection");
-            addHelp(reg, "MANIFESTS", "[ ]", "Node", "step canvas node");
-            addHelp(reg, "MANIFESTS", "0-9", "Facet", "filter by kind");
-            addHelp(reg, "MANIFESTS", "/", "Filter", "search manifests");
+            addHelp(reg, "THIS VIEW", "j/k", "Move", "manifest rows");
+            addHelp(reg, "THIS VIEW", "Enter", "Open", "launch agent / page");
+            addHelp(reg, "THIS VIEW", "Tab", "Canvas", "toggle workflow canvas focus");
+            addHelp(reg, "THIS VIEW", "r", "Resume", "resume last workflow");
+            addHelp(reg, "THIS VIEW", ".", "Frame", "fit canvas to selection");
+            addHelp(reg, "THIS VIEW", "[ ]", "Node", "step canvas node");
+            addHelp(reg, "THIS VIEW", "0-9", "Facet", "filter by kind");
+            addHelp(reg, "THIS VIEW", "/", "Filter", "search manifests");
             break;
         case DashboardSection::Workflows:
-            addHelp(reg, "WORKFLOWS", "j/k", "Move", "workflow rows");
-            addHelp(reg, "WORKFLOWS", "Enter", "Open", "workflow page");
-            addHelp(reg, "WORKFLOWS", "x", "Cancel", "stop the running workflow");
+            addHelp(reg, "THIS VIEW", "j/k", "Move", "workflow rows");
+            addHelp(reg, "THIS VIEW", "Enter", "Open", "workflow page");
+            addHelp(reg, "THIS VIEW", "x", "Cancel", "stop the running workflow");
             break;
         case DashboardSection::Tools:
         case DashboardSection::Relics:
-            addHelp(reg, "REGISTRY", "j/k", "Move", "entry rows");
-            addHelp(reg, "REGISTRY", "Enter", "Open", "entry page");
-            addHelp(reg, "REGISTRY", "/", "Filter", "search entries");
+            addHelp(reg, "THIS VIEW", "j/k", "Move", "entry rows");
+            addHelp(reg, "THIS VIEW", "Enter", "Open", "entry page");
+            addHelp(reg, "THIS VIEW", "/", "Filter", "search entries");
             break;
         case DashboardSection::Settings:
-            addHelp(reg, "SETTINGS", "j/k", "Sections", "walk LOOK/CHAT/CHROME/...");
-            addHelp(reg, "SETTINGS", "l/Enter", "Enter rows", "move into the value list");
-            addHelp(reg, "SETTINGS", "h", "Back", "return to the section list");
-            addHelp(reg, "SETTINGS", "/", "Search", "filter settings");
-            addHelp(reg, "SETTINGS", "Enter", "Toggle", "flip a boolean or open an enum");
+            addHelp(reg, "THIS VIEW", "j/k", "Sections", "walk LOOK/CHAT/CHROME/...");
+            addHelp(reg, "THIS VIEW", "l/Enter", "Enter rows", "move into the value list");
+            addHelp(reg, "THIS VIEW", "h", "Back", "return to the section list");
+            addHelp(reg, "THIS VIEW", "/", "Search", "filter settings");
+            addHelp(reg, "THIS VIEW", "Enter", "Toggle", "flip a boolean or open an enum");
             break;
         default:
             break;
