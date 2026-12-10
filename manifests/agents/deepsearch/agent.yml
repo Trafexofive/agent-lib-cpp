@@ -65,10 +65,7 @@ runtime:
 
 import:
   tools:
-    - ./tools/web_search/tool.yml
-    - ./tools/web_fetch/tool.yml
     - ../../../playground/diagram-junky/manifests/tools/diagram-render/tool.yml
-    - ../../../playground/diagram-junky/manifests/tools/diagram-workspace/tool.yml
   feeds:
     - working_directory
   skills:

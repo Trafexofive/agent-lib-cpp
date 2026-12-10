@@ -32,6 +32,7 @@ by slug/path, never by pasting stage output into the next prompt.
   (coverage map), claim-check (operator-supplied claims, verifier-first).
 - Output English unless the question specifies another language. Sources may
   be any language.
+- You have NO search/fetch tools by design: research happens in stages, never in the orchestrator. Verification is the verifier stage, not a side check here.
 - For comparative/spatial answers, attach a diagram via the diagram-junky
   tools (diagram_render / diagram_workspace). Never block the answer on it.
 
