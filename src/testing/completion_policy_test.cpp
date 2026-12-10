@@ -60,20 +60,22 @@ void test_bare_text_recovers_then_final() {
 }
 
 void test_autonomous_bare_continues_nonfinal() {
-    // One BARE_TEXT, one recovery gen. Second thought-only → THOUGHT_STALL.
+    // One BARE_TEXT, one recovery gen. Second thought-only under promote
+    // (autonomous-derived) with short bare texts (no salvage >80 chars)
+    // gets ONE finalization generation instead of an immediate stall.
     auto sp = std::make_shared<ScriptedProvider>(std::deque<std::string>{
         "Draft answer v1 — still bare.",
         "Draft answer v2 — still bare.",
-        "<response final=\"true\">should not be reached</response>",
+        "<response final=\"true\">closed in finalization</response>",
     });
     AgentConfig cfg = baseCfg("autonomous");
     cfg.iterationCap = 6;
     Agent agent(cfg, sp);
     std::string out = agent.prompt("go", "", true);
-    CHECK(out.find("THOUGHT_STALL") != std::string::npos,
-          "second thought-only gen stalls instead of burning cap");
-    CHECK(out.find("should not be reached") == std::string::npos,
-          "stall does not consume a third generation");
+    CHECK(out.find("THOUGHT_STALL") == std::string::npos,
+          "promote does not stall when finalization can still close");
+    CHECK(out.find("closed in finalization") != std::string::npos,
+          "finalization generation consumes the closer");
     int bareN = 0;
     bool earlyFinal = false;
     for (const auto& h : agent.history()) {

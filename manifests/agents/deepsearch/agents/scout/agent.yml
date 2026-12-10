@@ -11,13 +11,13 @@ tags: [specialist, deepsearch, scout, read-only]
 cognitive_engine:
   primary:
     provider: opencode-go
-    model: iceman-contributor-free
+    model: muse-ember-1.1-free
     parameters:
       temperature: 0.35
       max_tokens: 16384
   fallback:
     provider: opencode-go
-    model: muse-ember-1.1-free
+    model: iceman-contributor-free
     parameters:
       temperature: 0.35
       max_tokens: 16384

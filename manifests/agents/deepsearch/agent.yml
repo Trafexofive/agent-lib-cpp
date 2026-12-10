@@ -35,6 +35,9 @@ runtime:
   mode: normal
   subagents:
     persistence: session
+  # Sync child actions have a 120s ceiling by default; stages legitimately
+  # take longer on free lanes.
+  action_timeout_sec: 600
   # Free tier closes turns with a thought instead of final=true; promote
   # accepts a completed turn as final. Orchestrator produces no file writes
   # itself, so a promoted close cannot corrupt anything.

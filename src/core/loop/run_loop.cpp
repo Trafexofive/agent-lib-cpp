@@ -165,6 +165,7 @@ std::string Agent::runLoop(AgentContext &ctx) {
         if (state.finalizationTurn && state.finalizationDone)
             break;
 
+        const bool finAtIterStart = state.finalizationTurn;
         ChatMessages msgs = buildChatPrompt(ctx);
         // Save full prompt for /prompts toggle
         lastPrompt_ = msgs.size() > 0 ? msgs[0].content : "";
@@ -398,6 +399,25 @@ std::string Agent::runLoop(AgentContext &ctx) {
             std::cerr << "\n";
         }
 
+        // Track the last substantive thought — used by the bounded
+        // thought-to-final recovery at turn end (a reasoning model may put
+        // its real answer in <thought> and forget final="true").
+        if (!thoughtOutput_.empty() &&
+            trimCopy(thoughtOutput_).size() > 80) {
+            state.lastThoughtContent = trimCopy(thoughtOutput_);
+        } else {
+            // Protocol <thought> tag in the raw output — extract its body.
+            std::string raw = iterationRawOutput;
+            size_t open = raw.rfind("<thought>");
+            if (open != std::string::npos) {
+                size_t close = raw.find("</thought>", open);
+                if (close != std::string::npos) {
+                    std::string body =
+                        trimCopy(raw.substr(open + 9, close - open - 9));
+                    if (body.size() > 80) state.lastThoughtContent = body;
+                }
+            }
+        }
         if (results.empty() && !st.taskComplete) {
             // No parsed actions and no final response. This is NOT completion.
             // Either the upstream returned no content, or the model emitted
@@ -452,7 +472,15 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 // This is what makes a free-tier scout usable at all: it plans,
                 // calls tools and answers correctly, then forgets to close.
                 if (compPolicy == runloop::CompletionPolicy::Promote) {
+                    // Salvage chain: substantive thought, then last non-final
+                    // response body, then visible text from this iteration.
+                    // Free-tier models leave traces across different gens.
                     std::string promoted = state.lastThoughtContent;
+                    if (promoted.empty()) promoted = state.lastSalvage;
+                    if (promoted.empty()) {
+                        std::string vis = trimCopy(st.llmOutput);
+                        if (vis.size() > 80) promoted = vis;
+                    }
                     if (!promoted.empty()) {
                         emit.harness(
                             "PROMOTED",
@@ -465,6 +493,23 @@ std::string Agent::runLoop(AgentContext &ctx) {
                         break;
                     }
                 }
+                if (compPolicy == runloop::CompletionPolicy::Promote &&
+                    !state.finalizationDone) {
+                    // Promote with empty salvage: the model did the work
+                    // (tool results are in history) but emitted no visible
+                    // text to salvage. One bounded finalization generation
+                    // with tools disabled forces an honest closing answer.
+                    state.finalizationTurn = true;
+                    ctx.iteration = workCap + 1;
+                    state.limitReason = "thought_stall_promote";
+                    emit.harness(
+                        "FINALIZE_ON_STALL",
+                        "Thought-only close under promote policy with no "
+                        "salvageable text. Entering FINALIZATION turn \u2014 "
+                        "tools disabled; write the final answer from the "
+                        "tool results already in history.",
+                        "limit");
+                } else {
                 emit.harness(
                     "THOUGHT_STALL",
                     "Second thought-only generation after BARE_TEXT/NONFINAL. "
@@ -476,6 +521,7 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 fullResponse = "[THOUGHT_STALL]";
                 st.taskComplete = true;
                 break;
+                }
             } else {
                 steerIncompleteGeneration(ctx, iterationRawOutput, workCap,
                                           state.incompleteNoted, state.lastSalvage);
@@ -498,25 +544,6 @@ std::string Agent::runLoop(AgentContext &ctx) {
                 os << "\n";
             os << iterationRuntimeOutput;
             iterationOutputs_.push_back(os.str());
-        }
-        // Track the last substantive thought — used by the bounded
-        // thought-to-final recovery at turn end (a reasoning model may put
-        // its real answer in <thought> and forget final="true").
-        if (!thoughtOutput_.empty() &&
-            trimCopy(thoughtOutput_).size() > 80) {
-            state.lastThoughtContent = trimCopy(thoughtOutput_);
-        } else {
-            // Protocol <thought> tag in the raw output — extract its body.
-            std::string raw = iterationRawOutput;
-            size_t open = raw.rfind("<thought>");
-            if (open != std::string::npos) {
-                size_t close = raw.find("</thought>", open);
-                if (close != std::string::npos) {
-                    std::string body =
-                        trimCopy(raw.substr(open + 9, close - open - 9));
-                    if (body.size() > 80) state.lastThoughtContent = body;
-                }
-            }
         }
         // DEV_MODE / verbose: rewrite dumps after every iteration so a crash
         // mid-turn still leaves the last LLM-facing prompt on disk.
@@ -615,7 +642,9 @@ std::string Agent::runLoop(AgentContext &ctx) {
         }
 
         // Finalization is exactly one shot — never loop forever after cap.
-        if (state.finalizationTurn) {
+        // finAtIterStart guards the mid-iteration entry (stall-promote): the
+        // flag set during THIS iteration must not break before its generation runs.
+        if (state.finalizationTurn && finAtIterStart) {
             state.finalizationDone = true;
             break;
         }
