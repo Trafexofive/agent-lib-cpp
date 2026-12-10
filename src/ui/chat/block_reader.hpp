@@ -531,6 +531,15 @@ inline void drawBlockReader(inkcell::Surface& surface, inkcell::Rect page,
             int used = 0;
             size_t bi = 0;
             std::string g = " ";
+            if (col == 0 && !ln.empty()) {
+                size_t flen = 1;
+                unsigned char fc = static_cast<unsigned char>(ln[0]);
+                if ((fc & 0xE0) == 0xC0) flen = 2;
+                else if ((fc & 0xF0) == 0xE0) flen = 3;
+                else if ((fc & 0xF8) == 0xF0) flen = 4;
+                if (flen > ln.size()) flen = 1;
+                g = ln.substr(0, flen);
+            }
             while (bi < ln.size() && used < col) {
                 size_t len = 1;
                 unsigned char c = static_cast<unsigned char>(ln[bi]);

@@ -16,6 +16,68 @@ inline std::vector<TimelineRow> rowsFromAgent(Agent* agent) {
         return out;
     }
 
+    // Nested rows must pass the same hygiene as the root reducer path:
+    // drop noise/empty rows, collapse raw harness XML to one-line status.
+    // (Root view never shows `<harness ...>` literals; nested used to.)
+    auto tidyNested = [](std::vector<TimelineRow>& rows) {
+        std::vector<TimelineRow> kept;
+        kept.reserve(rows.size());
+        for (auto& row : rows) {
+            if (row.kind == TimelineKind::Log && row.title == "noise") continue;
+            std::string trimmed = row.body;
+            size_t b = trimmed.find_first_not_of(" \t\r\n");
+            if (b != std::string::npos) trimmed = trimmed.substr(b);
+            while (!trimmed.empty() &&
+                   (trimmed.back() == ' ' || trimmed.back() == '\t' ||
+                    trimmed.back() == '\r' || trimmed.back() == '\n'))
+                trimmed.pop_back();
+            if (trimmed.empty()) continue;
+            if (trimmed.rfind("<result", 0) == 0) {
+                // History-fallback tool results: <result id="x" ok="true"...>body</result>
+                std::string rid = "?";
+                size_t ip = trimmed.find("id=");
+                if (ip != std::string::npos) {
+                    size_t is = ip + 4;
+                    size_t ie = trimmed.find('"', is);
+                    if (ie != std::string::npos) rid = trimmed.substr(is, ie - is);
+                }
+                size_t gt = trimmed.find('>');
+                std::string body = gt != std::string::npos ? trimmed.substr(gt + 1) : trimmed;
+                size_t cl = body.rfind("</result>");
+                if (cl != std::string::npos) body = body.substr(0, cl);
+                bool okFix = trimmed.find("ok=\"true\"") != std::string::npos;
+                TimelineRow rr;
+                rr.kind = TimelineKind::Result;
+                rr.title = "#" + rid;
+                rr.actionId = rid;
+                rr.body = body;
+                rr.ok = okFix;
+                kept.push_back(std::move(rr));
+                continue;
+            }
+            if (trimmed.rfind("<harness", 0) == 0) {
+                std::string code = "harness";
+                size_t cp = trimmed.find("code=\"");
+                if (cp != std::string::npos) {
+                    size_t cs = cp + 6;
+                    size_t ce = trimmed.find('"', cs);
+                    if (ce != std::string::npos) code = trimmed.substr(cs, ce - cs);
+                }
+                std::string note;
+                if (code == "PROMOTED") note = "thought-only close accepted (promote)";
+                else if (code == "BARE_TEXT") note = "bare text noted \u2014 recovery steered";
+                else if (code == "THOUGHT_STALL") note = "stalled: two thought-only generations";
+                else if (code == "TOOL_PLAN") note = "tools dictated as text, not executed";
+                else if (code == "FINALIZE_ON_STALL") note = "finalization turn entered";
+                else note = code;
+                kept.push_back({TimelineKind::Status, code, note, true});
+                continue;
+            }
+            row.body = trimmed;
+            kept.push_back(std::move(row));
+        }
+        rows.swap(kept);
+    };
     // Prefer structured protocolEvents_ (same Thought/Action/Result/Response
     // path as the parent chat — full palette). Events now accumulate across
     // non-ephemeral prompt() calls. Fall back to history_ only when events
@@ -68,6 +130,7 @@ inline std::vector<TimelineRow> rowsFromAgent(Agent* agent) {
             inits.insert(inits.end(), out.begin(), out.end());
             out.swap(inits);
         }
+        tidyNested(out);
         return out;
     }
 
@@ -115,6 +178,7 @@ inline std::vector<TimelineRow> rowsFromAgent(Agent* agent) {
             out.push_back({TimelineKind::Log, "empty", "No history recorded for this agent yet.", true});
         }
     }
+    tidyNested(out);
     return out;
 }
 

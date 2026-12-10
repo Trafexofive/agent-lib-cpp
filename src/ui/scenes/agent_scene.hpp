@@ -913,6 +913,22 @@ class AgentScene final : public BaseScene {
             int li = live->liveIteration();
             int lastI = live->lastIteration();
             foot.iterCurrent = li > 0 ? li : lastI;
+            if (foot.iterCurrent <= 0) {
+                // Restored child agents never ran in this process: recover the
+                // last generation number from harness iteration tags in history
+                // instead of showing a meaningless turn 0/cap.
+                int best = 0;
+                for (const auto& h : live->history()) {
+                    size_t at = h.find("iteration=\"");
+                    if (at != std::string::npos) {
+                        std::string num = h.substr(at + 11, 6);
+                        int v = 0;
+                        for (char c : num) { if (c >= '0' && c <= '9') v = v * 10 + (c - '0'); else break; }
+                        if (v > best) best = v;
+                    }
+                }
+                foot.iterCurrent = best;
+            }
             foot.historyMax = c.effectiveHistoryCap();
             foot.historyUsed = static_cast<int>(live->history().size());
             // Same estimator compact uses. Live stream bytes are NOT prompt tokens.
