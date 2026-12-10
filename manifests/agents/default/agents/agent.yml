@@ -9,8 +9,8 @@ cognitive_engine:
   primary:
     # provider: opencode-go
     # model: deepseek-v4-pro
-    provider: deepseek
-    model: deepseek-v4-flash
+    provider: opencode-go
+    model: deepseek-v4.1-flash
     # provider: opencode
     # model: deepseek-v4-flash-free
     parameters:

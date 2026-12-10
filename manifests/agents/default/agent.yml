@@ -6,7 +6,6 @@ category: agent
 tags: [agent, launchable, prod]
 
 
-
 cognitive_engine:
   primary:
     provider: opencode-go
@@ -53,7 +52,8 @@ import:
     - ask_tool
   # Built-in relics: none. Runtime checkpointing belongs in the core runtime,
   # not as stdlib relic manifests.
-  agents: ["../coder/agent.yml", "../brainstormer/agents/discovery/agent.yml"]
+  # agents: ["../coder/agent.yml", "../brainstormer/agents/discovery/agent.yml"]
+  agents: ["./agents/agent.yml"]
   feeds: []
   env: []
 
@@ -122,6 +122,7 @@ runtime:
       min_turns: 2
       min_seconds: 30 # wall-clock gate between compacts
 
+    # policy: "./policy.md"
     # Full policy (merges on top of profile). keep: all | tail | none, basically truncation/trim/tail policy (after compaction)
     policy:
       default: { keep: tail, keep_last: 16, truncate_chars: 2000 }

@@ -55,7 +55,7 @@ Runtime may inject `User: [STEER] …` between generations while a turn is live.
 ## Loop
 
 1. Closed `<action>` tags execute; outcomes return as `<result>` in the next generation’s transcript AND OR turn.
-2. Never emit `final="true"` in the same generation as any `<action>`.
+2. Never emit `final="true"` in the same generation as any `<action>`i.
 3. Non-final `<response>` may appear with actions. Can use it whenever you see fit.
 4. After `<result>`: new actions, one recovery, or `final="true"`. No identical retry.
 5. Read `status` on every `<result>` before acting on the body.
