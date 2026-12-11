@@ -438,6 +438,149 @@ int main() {
               "A8 write under regular file fails");
         fs::remove_all(dir, ec);
     }
+    // ── E2: property generator — invariants over randomized histories ──
+    {
+        uint64_t rngState = 0xC0FFEE123456789ULL;
+        auto rnd = [&]() -> uint64_t {
+            rngState += 0x9E3779B97F4A7C15ULL;
+            uint64_t z = rngState;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+            return z ^ (z >> 31);
+        };
+        auto below = [&](uint64_t n) { return (int)(rnd() % n); };
+        const char* profiles[] = {"trim", "light", "balanced", "aggressive", "archive_first"};
+
+        auto transformCache = [&](const std::string& line, const CompactionConfig& c) {
+            return compaction::transformLine(line, c);
+        };
+
+        int fuzzFails = 0;
+        const int kCases = 10000;
+        for (int tc = 0; tc < kCases; ++tc) {
+            // Generate history
+            std::vector<std::string> hist;
+            const int nLines = below(30);
+            int pairSeq = 0;
+            for (int i = 0; i < nLines; ++i) {
+                const int roll = below(100);
+                const std::string body(below(400), 'x');
+                if (roll < 12) {
+                    hist.push_back("User: instruction " + std::to_string(i) + " " + body);
+                } else if (roll < 18) {
+                    hist.push_back("Parent(p): brief " + std::to_string(i));
+                } else if (roll < 48) {
+                    hist.push_back("System: result tool=t body-" + std::to_string(i) + " " + body);
+                } else if (roll < 54) {
+                    hist.push_back("System: result tool=t {\"success\":false,\"error\":\"boom\"} " + body);
+                } else if (roll < 64) {
+                    const int id = ++pairSeq;
+                    hist.push_back("System: action tool=t id=#" + std::to_string(id) + " " + body);
+                    hist.push_back("System: result tool=t id=#" + std::to_string(id) + " " + body);
+                } else if (roll < 90) {
+                    hist.push_back("Agent: prose " + std::to_string(i) + " <thought>hidden</thought> " + body);
+                } else if (roll < 95) {
+                    hist.push_back("System: [elided 1KB of 2KB]");
+                } else {
+                    hist.push_back("raw other " + std::to_string(i) + " " + body);
+                }
+            }
+            CompactionConfig cfg;
+            cfg.configured = true;
+            cfg.enabled = true;
+            cfg.profile = profiles[below(5)];
+            compaction::applyProfile(cfg);
+            // Random tag overrides
+            if (below(3) == 0) cfg.tags["result"].keepLast = below(6);
+            if (below(3) == 0) cfg.tags["agent"].truncateChars = below(200);
+            if (below(4) == 0) cfg.tags["system"].keep = (below(2) ? "all" : "tail");
+
+            auto r = compaction::compactHistory(hist, cfg);
+            auto r2 = compaction::compactHistory(hist, cfg);
+            const bool archOn = cfg.archiveEnabled && cfg.archiveSink != "none";
+
+            bool ok = true;
+            const char* why = "";
+            // Determinism
+            if (r.lines != r2.lines) { ok = false; why = "nondeterministic"; }
+            // Measured accounting
+            if (ok) {
+                size_t sum = 0;
+                for (const auto& l : r.lines) sum += l.size();
+                if (sum != r.bytesAfter) { ok = false; why = "bytesAfter mismatch"; }
+                if (r.tokensAfter != compaction::estimateTokens(r.lines)) { ok = false; why = "tokensAfter mismatch"; }
+                if (r.dropped + r.kept != (int)hist.size()) { ok = false; why = "dropped+kept != input"; }
+            }
+            // Instructions intact + ordering. Only protected lines are
+            // matched (their texts are unique): droppable lines must not
+            // consume output matches (duplicate Chrome lines would steal
+            // a later line's slot in a naive greedy alignment).
+            if (ok) {
+                size_t scan = 0;
+                for (const auto& drive : hist) {
+                    if (compaction::classifySourceClass(drive, compaction::classifyLine(drive)) !=
+                        compaction::SourceClass::Instruction)
+                        continue;
+                    const auto want = transformCache(drive, cfg);
+                    bool found = false;
+                    for (size_t j = scan; j < r.lines.size(); ++j) {
+                        if (r.lines[j] == want) { scan = j + 1; found = true; break; }
+                    }
+                    if (!found) { ok = false; why = "instruction lost"; break; }
+                }
+            }
+            // Source truthfulness: kept-transformed or archived verbatim
+            if (ok) {
+                for (const auto& drive : hist) {
+                    if (compaction::classifyLine(drive) != compaction::LineKind::System) continue;
+                    if (compaction::classifySourceClass(drive, compaction::LineKind::System) ==
+                        compaction::SourceClass::Chrome) continue;
+                    const auto want = transformCache(drive, cfg);
+                    bool inOut = false;
+                    for (const auto& l : r.lines) if (l == want) { inOut = true; break; }
+                    const bool inArch = archOn && r.archiveBody.find(drive) != std::string::npos;
+                    if (!inOut && !inArch) { ok = false; why = "source line lost"; break; }
+                }
+            }
+            // Pairing: action/result presence in output must agree
+            if (ok) {
+                std::map<std::string, std::pair<bool, bool>> pairPresence;
+                for (const auto& drive : hist) {
+                    const auto cid = compaction::correlationId(drive);
+                    if (cid.empty()) continue;
+                    const auto want = transformCache(drive, cfg);
+                    bool inOut = false;
+                    for (const auto& l : r.lines) {
+                        if (l == want) { inOut = true; break; }
+                        // A4.4: elided results carry the paired marker instead
+                        // of their byte marker — accept that variant too.
+                        if (l.find("[elided with paired id=" + cid + "]") != std::string::npos &&
+                            l.rfind("System: result", 0) == 0) { inOut = true; break; }
+                    }
+                    auto& pr = pairPresence[cid];
+                    if (drive.find("action") != std::string::npos) pr.first = inOut;
+                    else if (drive.find("result") != std::string::npos) pr.second = inOut;
+                }
+                for (const auto& [cid, pr] : pairPresence) {
+                    (void)cid;
+                    if (pr.first != pr.second) { ok = false; why = "pair split"; break; }
+                }
+            }
+            if (!ok) {
+                ++fuzzFails;
+                std::printf("  [E2 fail] case=%d profile=%s invariant=%s\n", tc, cfg.profile.c_str(), why);
+if (fuzzFails == 1) {
+    for (size_t li = 0; li < hist.size(); ++li)
+        std::printf("    in[%zu]=%.60s\n", li, hist[li].c_str());
+    for (size_t li = 0; li < r.lines.size(); ++li)
+        std::printf("    out[%zu]=%.60s\n", li, r.lines[li].c_str());
+}
+                if (fuzzFails >= 3) break;
+            }
+        }
+        check(fuzzFails == 0, "E2 property fuzz 10k cases x profiles",
+              std::to_string(fuzzFails) + " failures");
+    }
     std::printf("\n%s\n", failures == 0 ? "compaction invariants: PASS"
                                          : "compaction invariants: FAIL");
     return failures == 0 ? 0 : 1;
