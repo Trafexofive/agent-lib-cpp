@@ -59,12 +59,12 @@ QOL & Additions:
 - [ ] web_search tool: currently does not work end-to-end. Needs a real transport (SearXNG or a provider API), result ranking, and a compact return shape that fits the action/result protocol. At minimum it must fail loudly (status=error with a reason) instead of silently returning nothing.
 - [ ] Per-page draw cost: Manifests / Relics / Workflows still paint in 12-19ms. Discovery is cached now; remaining cost needs a draw-vs-write split to attribute.
 
-- [ ] compaction: per-tag keep policy is ignored for action/result/response. compactHistory only applies keep for user/parent/agent/system/other, so a manifest setting result:{keep:all} has no effect on dropping (only truncation applies). Close this before trusting any "keep the results" policy.
-- [ ] compaction: truncation is silent. transformLine cuts bodies to truncateChars with no in-content marker, so a truncated tool result reads as if complete. Every elision needs an explicit marker plus a pointer to the archived full body.
-- [ ] compaction: the COMPACTED note reports counts, not content. The model cannot tell a dropped file read from a dropped thought. Emit a per-kind drop manifest so the model knows what it no longer has (this is the anti-hallucination lever).
-- [ ] compaction: never_drop defaults to pin/open_ask only. Add a "source of truth" class (file reads, command output, error results) that cannot be dropped by tail policy.
-- [ ] compaction: outputMode summarize_llm is accepted but behaves as summarize_rules. Either implement the LLM summary or reject the value loudly.
-- [ ] compaction: add an invariant test — pinned + never_drop survive, ordering preserved, token estimate decreases, archive body contains every dropped line.
+- [x] compaction: per-tag keep policy honored for action/result/response/thought in keep phase (A1.1/A1.5, 0847ca9; explicit kind table A1.3 dc26982)
+- [x] compaction: truncation marked in-content with quantified elision markers (A2 0847ca9; marker budget A2.3 a954c79; addresses ctx:// C2 4eaa342)
+- [x] compaction: <context_ledger> per-class drop/elide/intact manifest replaces count note (C1 6fd1dda)
+- [x] compaction: Source-of-truth protection classes enforced (A3 f754cd9; matrix + audit docs/COMPACTION_AUDIT.md)
+- [x] compaction: summarize_llm implemented — dropped-narrative slice, hard cap, costed ledger, loud rules fallback (C3 9fee654)
+- [x] compaction: invariant gate make test-compaction incl. 10k-case property fuzz (E be05d4d; A8 atomic archive 3e60e02)
 - [ ] chat context powers: pop/undo a block, select blocks, V-line style range selection piped into a tool, and /ask with explicitly highlighted context.
 - [ ] artifacts: finish the frontend + UX (currently backend-shaped).
 - [ ] alt views: remove the slop; the "graph" view is meant to be an infinite 2D canvas representation of context, not a diagram.

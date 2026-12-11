@@ -577,6 +577,30 @@ int main() {
                   reb2[1] == "Agent: legacy-gone",
               "D3.1 legacy archive appends dropped at end");
     }
+    // ── F1.2: protect: [] opt-out drops source protection (explicit) ──
+    {
+        std::vector<std::string> hist;
+        hist.push_back("User: brief");
+        for (int i = 0; i < 20; ++i)
+            hist.push_back("System: result tool=t body-" + std::to_string(i));
+        CompactionConfig cfg;
+        cfg.configured = true; cfg.enabled = true;
+        cfg.profile = "aggressive";  // archive off
+        compaction::applyProfile(cfg);
+        auto keptDefault = compaction::compactHistory(hist, cfg);
+        int srcDefault = 0;
+        for (const auto& l : keptDefault.lines)
+            if (l.rfind("System: result", 0) == 0) ++srcDefault;
+        check(srcDefault == 20, "F1.2 default: source protected unarchived",
+              std::to_string(srcDefault));
+        cfg.protectSource = false;  // protect: [] opt-out
+        auto keptOptOut = compaction::compactHistory(hist, cfg);
+        int srcOptOut = 0;
+        for (const auto& l : keptOptOut.lines)
+            if (l.rfind("System: result", 0) == 0) ++srcOptOut;
+        check(srcOptOut < 20, "F1.2 opt-out: source droppable unarchived",
+              std::to_string(srcOptOut));
+    }
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;

@@ -195,6 +195,7 @@ struct CompactionConfig {
     // drop | summarize_rules | summarize_llm (llm = phase 2, treated as rules for now)
     std::string outputMode = "summarize_rules";
     int summarizeMaxTokens = 512;  // C3 hard cap for summarize_llm in/out
+    bool protectSource = true;  // F1.2: protect: [] opt-out (source drop allowed unarchived)
     bool archiveEnabled = false;
     std::string archiveSink = "artifact";  // artifact | file | none
     std::string archiveFormat = "markdown";

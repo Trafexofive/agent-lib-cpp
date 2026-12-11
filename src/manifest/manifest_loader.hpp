@@ -178,7 +178,8 @@ class ManifestLoader {
         }
         if (policy) {
             if (legacyPolicy)
-                std::cerr << "[manifest] compaction: legacy policy: block "
+                std::cerr << "[manifest] " << sourcePath
+                          << ": compaction: legacy policy: block "
                              "translated to filter: (rename the key)\n";
 
             auto* def = ManifestYaml::find(*policy, "default");
@@ -301,6 +302,15 @@ class ManifestLoader {
             if (!cbr.empty())
                 out.childBeforeReturn = promptFlagEnabled(cbr);
         }
+        // F1.2: protect: [] is the explicit opt-out from default
+        // source protection (operator choice; Instruction stays inviolable).
+        if (auto* prot = ManifestYaml::find(compactNode, "protect")) {
+            bool hasSource = false;
+            for (const auto& c : prot->children)
+                if (c.value == "source") hasSource = true;
+            out.protectSource = hasSource;
+        }
+
         // A1.4: loud validation — unknown tags/keeps/profiles are dropped
         // with an error record + stderr line, never silently ignored.
         {

@@ -66,7 +66,7 @@ inline bool isKnownKeepValue(const std::string& keep) {
 inline bool isKnownCompactionKey(const std::string& key) {
     static const char* kKnown[] = {"enabled", "profile", "trigger", "cooldown",
                                    "policy", "filter", "overrides", "output",
-                                   "archive", "subagents", "tail", "cap",
+                                   "archive", "subagents", "protect", "tail", "cap",
                                    "history_cap", "every_turns",
                                    "max_turns_per_cycle", nullptr};
     for (int i = 0; kKnown[i]; ++i)
@@ -583,7 +583,7 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
         }
         // A3: Source lines are never dropped while unarchived. With an
         // archive sink the body stays addressable, so tail-drop is truthful.
-        if (sclass == SourceClass::Source &&
+        if (sclass == SourceClass::Source && cfg.protectSource &&
             !(cfg.archiveEnabled && cfg.archiveSink != "none"))
             protect[i] = true;
         if (kind == LineKind::System && looksLikeErrorResult(history[i]))
