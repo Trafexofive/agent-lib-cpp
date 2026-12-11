@@ -201,6 +201,30 @@ class MainScene final : public BaseScene {
                                      dash.focus == model::DashboardFocus::Dock);
         }
 
+        // Diff ghosting heals on big navigation changes: section switch or
+        // selection move can leave stale cells the shadow diff skips.
+        {
+            int secNow = static_cast<int>(dash.section);
+            int sessNow = dash.sessionIndex;
+            int manNow = dash.manifestIndex;
+            if (secNow != model_->lastDrawnSection ||
+                sessNow != model_->lastDrawnSessionIdx ||
+                manNow != model_->lastDrawnManifestIdx) {
+                model_->fullFrameRequested = true;
+                model_->lastDrawnSection = secNow;
+                model_->lastDrawnSessionIdx = sessNow;
+                model_->lastDrawnManifestIdx = manNow;
+            }
+        }
+
+        if (const char* dbg = std::getenv("CORTEX_DUMP_CELLS")) {
+            int dx0 = 0, dy0 = 0;
+            if (std::sscanf(dbg, "%d,%d", &dx0, &dy0) == 2) {
+                const auto& c = surface.cell({dx0, dy0});
+                std::fprintf(stderr, "[cell %d,%d] glyph=%s span=%d cont=%d fg=%d,%d,%d bg=%d,%d,%d\n", dx0, dy0, c.glyph.c_str(), c.span, (int)c.continuation, c.style.fg.r, c.style.fg.g, c.style.fg.b, c.style.bg.r, c.style.bg.g, c.style.bg.b);
+            }
+        }
+
         // Contextual help last: it is modal-ish and must sit above the pill.
         if (model_->helpVisible)
             chat::drawHelpOverlay(

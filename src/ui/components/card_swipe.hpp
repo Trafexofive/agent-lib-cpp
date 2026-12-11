@@ -121,43 +121,6 @@ inline void drawSwipedCard(
         if (x1 > x0) s.fill({x0, y, x1 - x0, 1}, " ", base);
     }
 
-    inkcell::Color bd =
-        accentHue > 0.5f
-            ? theme::color(inkcell::Color::rgb(120, 105, 155), inkcell::Color::rgb(140, 120, 210))
-            : theme::color(inkcell::Color::rgb(70, 100, 110), inkcell::Color::rgb(50, 120, 150));
-    if (ghost)
-        bd = theme::color(inkcell::Color::rgb(50, 50, 58), inkcell::Color::rgb(36, 46, 64));
-    else if (soft)
-        bd = theme::color(inkcell::Color::rgb(58, 70, 78), inkcell::Color::rgb(45, 70, 95));
-
-    auto border = base.with_fg(bd);
-    auto putIf = [&](int x, int y, const char* g) {
-        if (x >= clip.x && x < clip.right() && y >= clip.y && y < clip.bottom())
-            s.text({x, y}, g, border);
-    };
-    putIf(card.x, card.y, "╭");
-    putIf(card.right() - 1, card.y, "╮");
-    putIf(card.x, card.bottom() - 1, "╰");
-    putIf(card.right() - 1, card.bottom() - 1, "╯");
-    for (int x = card.x + 1; x < card.right() - 1; ++x) {
-        putIf(x, card.y, "─");
-        putIf(x, card.bottom() - 1, "─");
-    }
-    for (int y = card.y + 1; y < card.bottom() - 1; ++y) {
-        putIf(card.x, y, "│");
-        putIf(card.right() - 1, y, "│");
-    }
-
-    if (pose.alpha > 0.45f) {
-        auto ac = (accentHue > 0.5f ? theme::violet_soft() : theme::cyan_soft()).with_bg(base.bg);
-        if (soft) ac.dim = true;
-        int y = card.y + 1;
-        if (y >= clip.y && y < clip.bottom()) {
-            for (int x = card.x + 2; x < card.right() - 2; ++x)
-                if (x >= clip.x && x < clip.right()) s.text({x, y}, "─", ac);
-        }
-    }
-
     inkcell::Rect inner{card.x + 2, card.y + 2, std::max(1, card.w - 4), std::max(1, card.h - 4)};
     int iy0 = std::max(inner.y, clip.y);
     int iy1 = std::min(inner.bottom(), clip.bottom());

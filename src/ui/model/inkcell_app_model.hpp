@@ -217,6 +217,10 @@ struct ShellModel : TimelineStore {
 
     bool helpVisible = false;
     int64_t helpOpenedAtMs = 0;  // help sheet open animation clock
+    bool fullFrameRequested = false;  // set on section/selection change
+    int lastDrawnSection = -1;
+    int lastDrawnSessionIdx = -1;
+    int lastDrawnManifestIdx = -1;
     // Enter-on-block full-text reader (Esc/Backspace closes).
     chat::BlockReaderState blockReader;
     components::CmdPalette cmdPalette;
