@@ -444,11 +444,11 @@ class AgentScene final : public BaseScene {
                         model_->truncateBodies ? "bodies · truncated"
                                                : "bodies · full");
                 } else {
-                    model_->chatBodyMode = (model_->chatBodyMode + 1) % 2;
-                    static const char* kNames[] = {"stream", "compact"};
+                    model_->chatBodyMode = (model_->chatBodyMode + 1) % 3;
+                    static const char* kNames[] = {"stream", "compact", "alt"};
                     model_->dashboard.flashNotice(
                         std::string("view · ") +
-                        kNames[model_->chatBodyMode % 2] + "  (ctrl-o)");
+                        kNames[model_->chatBodyMode % 3] + "  (ctrl-o)");
                 }
                 persistUiPrefs(*model_);
                 return true;

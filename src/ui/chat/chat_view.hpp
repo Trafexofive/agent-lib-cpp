@@ -1338,7 +1338,48 @@ inline void drawChatSurface(inkcell::Surface& surface, inkcell::Rect frame, cons
     if (!footer) menuY = statusY - menuH;
 
     inkcell::Rect body{frame.x, frame.y, frame.w, std::max(1, menuY - frame.y)};
-    // Body mode: 0 stream · 1 compact (Ctrl-O).
+    // Alt view (bodyMode 2): transcript left, selected-block inspector right.
+    if (m.bodyMode == 2) {
+        const int leftW = std::max(24, body.w * 55 / 100);
+        inkcell::Rect left{body.x, body.y, leftW, body.h};
+        drawTranscript(surface, left, m);
+        inkcell::Rect insp{body.x + leftW + 2, body.y,
+                           std::max(8, body.w - leftW - 2), body.h};
+        surface.fill(insp, " ", theme::panel_bg());
+        int iy = insp.y;
+        const int ix = insp.x + 1;
+        const int iw = std::max(4, insp.w - 2);
+        surface.text({ix, iy++}, inkcell::text::truncate("BLOCK INSPECTOR", iw), theme::dim());
+        if (iy < insp.bottom()) ++iy;
+        const TimelineRow* sel = nullptr;
+        if (m.timelineRows) {
+            std::vector<int> focusIdx;
+            filterTimelineIdx(*m.timelineRows, m.showThoughts, m.showRaw, focusIdx);
+            if (m.selectedRow >= 0 && m.selectedRow < (int)focusIdx.size())
+                sel = &(*m.timelineRows)[static_cast<size_t>(focusIdx[static_cast<size_t>(m.selectedRow)])];
+        }
+        if (sel) {
+            std::string head = std::string(kindGlyph(sel->kind, sel->ok)) + " " +
+                                 timelineKindName(sel->kind);
+            if (!sel->actionName.empty()) head += " \u00b7 " + sel->actionName;
+            if (!sel->actionId.empty()) head += " #" + sel->actionId;
+            if (sel->kind == TimelineKind::Result || sel->kind == TimelineKind::Action)
+                head += sel->ok ? " \u00b7 ok" : " \u00b7 fail";
+            surface.text({ix, iy++}, inkcell::text::truncate(head, iw), theme::bright());
+            if (!sel->title.empty() && sel->title != sel->body && iy < insp.bottom())
+                surface.text({ix, iy++}, inkcell::text::truncate(sel->title, iw), theme::italic_dim());
+            if (iy < insp.bottom()) ++iy;
+            const std::string& text = sel->body.empty() ? sel->title : sel->body;
+            for (const auto& line : wrapWordsLossless(text, iw)) {
+                if (iy >= insp.bottom() - 2) break;
+                surface.text({ix, iy++}, line, theme::text());
+            }
+            if (iy < insp.bottom())
+                surface.text({ix, iy}, inkcell::text::truncate("Enter read \u00b7 Space select \u00b7 p pipe \u00b7 a ask", iw), theme::dim());
+        } else if (iy < insp.bottom()) {
+            surface.text({ix, iy}, "no block selected", theme::italic_dim());
+        }
+    } else
     if (m.bodyMode == 1)
         drawTranscriptCompact(surface, body, m);
     else

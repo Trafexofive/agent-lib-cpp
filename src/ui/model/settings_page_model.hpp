@@ -122,11 +122,11 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
         .bind(&m.chatFieldEnabled)
         .desc("Animated backdrop inside the chat view");
     p.add_enum("CHAT", "chat.body_view", "Body View",
-               {"Stream", "Compact"},
-               m.chatBodyMode == 1 ? std::string("Compact") : std::string("Stream"))
-        .desc("Full streaming transcript or compact card list")
+               {"Stream", "Compact", "Alt"},
+               m.chatBodyMode == 1 ? std::string("Compact") : m.chatBodyMode == 2 ? std::string("Alt") : std::string("Stream"))
+        .desc("Stream / Compact / Alt two-pane inspector")
         .on_change([&m](const inkcell::YamlValue& v) {
-            m.chatBodyMode = v.as_string() == "Compact" ? 1 : 0;
+            m.chatBodyMode = v.as_string() == "Compact" ? 1 : v.as_string() == "Alt" ? 2 : 0;
         });
     p.add_enum("CHAT", "chat.footer_pane", "Footer Pane",
                {"Live", "Session", "Engine"},
