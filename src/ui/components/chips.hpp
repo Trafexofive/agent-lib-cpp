@@ -25,28 +25,31 @@ inline int drawChipStrip(inkcell::Surface& s, inkcell::Rect frame, const std::ve
     int y = frame.y;
     int rows = 1;
     for (const auto& c : chips) {
-        std::string body = c.label;
-        if (c.count >= 0) body += " " + std::to_string(c.count);
-        std::string cell = c.active ? ("[" + body + "]") : (" " + body + " ");
-        int w = inkcell::text::display_width(cell);
+        const std::string countPart =
+            c.count >= 0 ? " " + std::to_string(c.count) : std::string();
+        const int lw = inkcell::text::display_width(c.label);
+        const int cw = inkcell::text::display_width(countPart);
+        const int w = 1 + lw + cw + 1;  // padded cell, no bracket glyphs
         if (x + w > frame.right() && x > frame.x) {
-            // wrap
             ++y;
             ++rows;
             x = frame.x;
             if (y >= frame.bottom()) break;
         }
         if (y >= frame.bottom()) break;
-        auto st = theme::muted();
+        auto stLabel = theme::dim();
+        auto stCount = theme::muted();
         if (c.active) {
             s.fill({x, y, w, 1}, " ", theme::panel_3());
-            st = theme::cyan();
-            st.bold = true;
-        } else {
-            st.italic = true;  // idle chips whisper
+            stLabel = theme::bright();
+            stLabel.bold = true;
+            stCount = theme::cyan();
+            stCount.bold = true;
         }
-        s.text({x, y}, cell, st);
-        x += w + 1;
+        s.text({x + 1, y}, inkcell::text::truncate(c.label, lw), stLabel);
+        if (cw > 0)
+            s.text({x + 1 + lw, y}, inkcell::text::truncate(countPart, cw), stCount);
+        x += w + 2;
     }
     if (outEndY) *outEndY = y + 1;
     return rows;

@@ -860,7 +860,7 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
         std::vector<components::Chip> catChips;
         for (const auto& kv : catCounts)
             catChips.push_back({kv.first, kv.first, kv.second, dash.tagFilter == kv.first});
-        components::drawChipStrip(surface, {frame.x, y, frame.w, 2}, catChips, &after);
+        components::drawChipStrip(surface, {frame.x, y + 1, frame.w, 2}, catChips, &after);
         y = after + 1;
     } else {
         ++y;
