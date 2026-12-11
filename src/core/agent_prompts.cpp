@@ -617,6 +617,7 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
         // elision markers must never point at missing bodies.
         const bool archiveRequired =
             cfg.archiveEnabled && cfg.archiveSink != "none" && cr.dropped > 0;
+        bool archiveWritten = false;
         if (archiveRequired && !sessionId.empty()) {
             const char* ext = (cfg.archiveFormat == "jsonl") ? ".jsonl" : ".md";
             const std::string fileName =
@@ -639,6 +640,7 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
                              dir.c_str(), fileName.c_str());
                 return;
             }
+            archiveWritten = true;
         } else if (archiveRequired && cr.archiveBody.empty()) {
             std::fprintf(stderr,
                          "[compact] dropped=%d but archive body empty - "
@@ -655,7 +657,21 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
             config_.effectiveHistoryCap(), iteration,
             std::max(1, config_.iterationCap));
         // C1: append the machine-parseable context ledger (Chrome class).
-        if (!cr.note.empty()) lastCompactNote_ += "\n" + cr.note;
+        if (!cr.note.empty()) {
+            std::string ledger = cr.note;
+            if (archiveWritten) {
+                // C2.2: advertise retrieval address inside the ledger.
+                const std::string line =
+                    "retrieve: context_peek ctx://" + sessionId + "/" +
+                    std::to_string(userTurns) + "\n";
+                const size_t close = ledger.rfind("</context_ledger>");
+                if (close != std::string::npos)
+                    ledger.insert(close, line);
+                else
+                    ledger += "\n" + line;
+            }
+            lastCompactNote_ += "\n" + ledger;
+        }
         lastCompactUiPending_ = ctxEconomyUiLine(code, cr.dropped, cr.kept);
         lastCompactArchive_ = cr.archiveBody;
         any = true;

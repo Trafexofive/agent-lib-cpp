@@ -1,6 +1,7 @@
 // src/core/builtins/context_peek.cpp — Agent-owned context_peek builtin
 #include "../agent.hpp"
 #include "context_common.hpp"
+#include "src/economy/compaction.hpp"
 
 #include <fstream>
 
@@ -13,6 +14,34 @@ Json::Value Agent::contextPeek(const std::string& path, int cycles, bool force) 
         cycles = 1;
     if (cycles == 0)
         cycles = 1;
+    // C2: ctx:// archive addresses resolve to compaction archive bodies.
+    if (path.rfind("ctx://", 0) == 0) {
+        auto body = compaction::readCtxAddress(path, ".cortex/compact");
+        if (!body)
+            return agent_builtins::contextErr("archive address not found: " + path);
+        if (!force && body->size() > kContextSizeLimit) {
+            return agent_builtins::contextErr(
+                "size " + std::to_string(body->size()) + " exceeds limit " +
+                std::to_string(kContextSizeLimit) + " (override with force: true)");
+        }
+        PeekEntry e;
+        e.displayPath = path;
+        e.bytes = body->size();
+        e.content = std::move(*body);
+        e.cyclesRemaining = cycles;
+        peeking_[path] = std::move(e);
+        Json::Value r;
+        r["success"] = true;
+        r["path"] = path;
+        r["bytes"] = (Json::UInt64)peeking_[path].bytes;
+        r["mode"] = "peek";
+        r["archive"] = true;
+        r["cycles_remaining"] = cycles;
+        r["pinned_count"] = (int)pinned_.size();
+        r["peek_count"] = (int)peeking_.size();
+        return r;
+    }
+
     std::string key = agent_builtins::canonicaliseContextKey(path);
 
     std::ifstream f(key);

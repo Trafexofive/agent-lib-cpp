@@ -454,6 +454,28 @@ int main() {
         check(rq.note.empty(), "C1 quiet histories get no ledger");
     }
 
+    // ── C2: ctx:// retrieval round-trip ──────────────────────────────
+    {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path base = fs::temp_directory_path(ec) / "cortex_c2_test";
+        fs::remove_all(base, ec);
+        const std::string body = "# compact archive\n\n## dropped [system]\n\nSystem: result secret-body-123\n";
+        check(compaction::writeArchiveAtomic((base / "sess99").string(), "t7.md", body,
+                                           "{\"file\":\"t7.md\"}"),
+              "C2 archive seeded");
+        auto got = compaction::readCtxAddress("ctx://sess99/7", base.string());
+        check(got && *got == body, "C2.3 elide -> peek bytes match original");
+        check(!compaction::readCtxAddress("ctx://sess99/8", base.string()),
+              "C2 missing turn -> nullopt");
+        check(!compaction::readCtxAddress("ctx://../etc/7", base.string()),
+              "C2 traversal rejected");
+        check(!compaction::readCtxAddress("ctx://sess99/../../secret", base.string()),
+              "C2 nested traversal rejected");
+        check(!compaction::readCtxAddress("http://x/7", base.string()),
+              "C2 non-ctx scheme rejected");
+        fs::remove_all(base, ec);
+    }
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;

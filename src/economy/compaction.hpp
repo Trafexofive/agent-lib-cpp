@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cctype>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <set>
 #include <string>
@@ -797,6 +798,58 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     return r;
 }
 
+
+// ── C2: ctx:// archive retrieval ──────────────────────────────────────
+// Address form: ctx://<sessionId>/<turn> resolves to
+//   <baseDir>/<sessionId>/t<turn>.md (fallback .jsonl)
+// An explicit filename (contains a dot) is used verbatim under the
+// session dir. Traversal segments are rejected.
+inline bool parseCtxAddress(const std::string& addr, std::string& sessionOut,
+                            std::string& fileOut) {
+    const std::string pfx = "ctx://";
+    if (addr.rfind(pfx, 0) != 0) return false;
+    const std::string rest = addr.substr(pfx.size());
+    const size_t slash = rest.find('/');
+    if (slash == std::string::npos || slash == 0 || slash + 1 >= rest.size())
+        return false;
+    const std::string sess = rest.substr(0, slash);
+    const std::string file = rest.substr(slash + 1);
+    auto segOk = [](const std::string& s) {
+        if (s.empty() || s == "." || s == "..") return false;
+        for (char c : s) {
+            const unsigned char u = static_cast<unsigned char>(c);
+            if (!(std::isalnum(u) || c == '-' || c == '_' || c == '.'))
+                return false;
+        }
+        return s.find("..") == std::string::npos;
+    };
+    if (!segOk(sess) || !segOk(file)) return false;
+    sessionOut = sess;
+    fileOut = file.find('.') != std::string::npos
+                  ? file
+                  : "t" + file + ".md";
+    return true;
+}
+
+inline std::optional<std::string> readCtxAddress(const std::string& addr,
+                                                 const std::string& baseDir) {
+    std::string sess, file;
+    if (!parseCtxAddress(addr, sess, file)) return std::nullopt;
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::path(baseDir) / sess;
+    std::vector<fs::path> candidates = {dir / file};
+    if (file.size() > 3 && file.substr(file.size() - 3) == ".md")
+        candidates.push_back(dir / (file.substr(0, file.size() - 3) + ".jsonl"));
+    for (const auto& p : candidates) {
+        std::ifstream in(p, std::ios::binary);
+        if (!in) continue;
+        std::string body((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+        if (in.bad()) return std::nullopt;
+        return body;
+    }
+    return std::nullopt;
+}
 // Resolve history window start under history_cap + every_turns.
 // userTurns = count of User: lines in full history.
 // Returns histStart index into history.
