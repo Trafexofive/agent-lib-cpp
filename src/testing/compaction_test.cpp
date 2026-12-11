@@ -199,6 +199,32 @@ int main() {
         check(r.tokensAfter <= r.tokensBefore, "tokens measured and not increased");
     }
 
+    // ── A8: atomic archive write + index ───────────────────────────────
+    {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path dir = fs::temp_directory_path(ec) / "cortex_a8_test";
+        fs::remove_all(dir, ec);
+        const bool ok = compaction::writeArchiveAtomic(
+            dir.string(), "t7.md", "# dropped body\n User: keepme\n",
+            "{\"file\":\"t7.md\",\"turn\":7,\"dropped\":1}");
+        check(ok, "A8 atomic write succeeds");
+        check(fs::exists(dir / "t7.md", ec), "A8 archive file exists");
+        check(!fs::exists(dir / "t7.md.tmp", ec), "A8 no temp file left");
+        std::ifstream idx(dir / "index.jsonl");
+        std::string line;
+        std::getline(idx, line);
+        check(line.find("\"t7.md\"") != std::string::npos &&
+                  line.find("\"turn\":7") != std::string::npos,
+              "A8 index line recorded", line);
+        // Fail-closed: dir path under a regular file cannot be created.
+        const fs::path blocker = dir / "blocker";
+        { std::ofstream bf(blocker); bf << "x"; }
+        check(!compaction::writeArchiveAtomic((blocker / "sub").string(),
+                                              "t1.md", "body", "{}"),
+              "A8 write under regular file fails");
+        fs::remove_all(dir, ec);
+    }
     std::printf("\n%s\n", failures == 0 ? "compaction invariants: PASS"
                                          : "compaction invariants: FAIL");
     return failures == 0 ? 0 : 1;

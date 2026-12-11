@@ -612,6 +612,40 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
         auto cr = compaction::compactHistory(history_, cfg);
         if (!cr.didCompact)
             return;
+        // A8 fail-closed: the archive must be durably written BEFORE the
+        // history is replaced. Any failure aborts compaction entirely —
+        // elision markers must never point at missing bodies.
+        const bool archiveRequired =
+            cfg.archiveEnabled && cfg.archiveSink != "none" && cr.dropped > 0;
+        if (archiveRequired && !sessionId.empty()) {
+            const char* ext = (cfg.archiveFormat == "jsonl") ? ".jsonl" : ".md";
+            const std::string fileName =
+                "t" + std::to_string(userTurns) + ext;
+            const std::string dir =
+                (std::filesystem::path(".cortex") / "compact" / sessionId).string();
+            std::ostringstream idx;
+            idx << "{\"file\":\"" << fileName << "\",\"turn\":" << userTurns
+                << ",\"dropped\":" << cr.dropped << ",\"kept\":" << cr.kept
+                << ",\"bytes\":" << cr.archiveBody.size()
+                << ",\"tokens_before\":" << cr.tokensBefore
+                << ",\"tokens_after\":" << cr.tokensAfter << "}";
+            const bool bodyOk = !cr.archiveBody.empty();
+            if (!bodyOk ||
+                !compaction::writeArchiveAtomic(dir, fileName, cr.archiveBody,
+                                                 idx.str())) {
+                std::fprintf(stderr,
+                             "[compact] archive write failed (%s/%s) - "
+                             "compaction ABORTED, history intact\n",
+                             dir.c_str(), fileName.c_str());
+                return;
+            }
+        } else if (archiveRequired && cr.archiveBody.empty()) {
+            std::fprintf(stderr,
+                         "[compact] dropped=%d but archive body empty - "
+                         "compaction ABORTED, history intact\n",
+                         cr.dropped);
+            return;
+        }
         history_ = std::move(cr.lines);
         lastCompactAtUserTurn_ = userTurns;
         lastCompactWallMs_ = nowMs;
@@ -623,19 +657,6 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
         lastCompactUiPending_ = ctxEconomyUiLine(code, cr.dropped, cr.kept);
         lastCompactArchive_ = cr.archiveBody;
         any = true;
-        if (cfg.archiveEnabled && cfg.archiveSink != "none" &&
-            !cr.archiveBody.empty() && !sessionId.empty()) {
-            namespace fs = std::filesystem;
-            fs::path dir = fs::path(".cortex") / "compact" / sessionId;
-            std::error_code ec;
-            fs::create_directories(dir, ec);
-            if (!ec) {
-                const char* ext = (cfg.archiveFormat == "jsonl") ? ".jsonl" : ".md";
-                std::ofstream out(dir / ("t" + std::to_string(userTurns) + ext));
-                if (out)
-                    out << cr.archiveBody;
-            }
-        }
     };
     if (config_.trim.filterEnabled && config_.trim.enabled)
         run(config_.trim.asCompaction(), "TRIM");

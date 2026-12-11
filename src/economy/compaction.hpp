@@ -13,6 +13,8 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <filesystem>
+#include <fstream>
 
 #include "../core/types.hpp"
 
@@ -589,6 +591,46 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
 // Resolve history window start under history_cap + every_turns.
 // userTurns = count of User: lines in full history.
 // Returns histStart index into history.
+
+// ── A8: atomic archive persistence ────────────────────────────────────
+// writeArchiveAtomic writes `body` to dir/fileName via temp+rename (never
+// a partial final file), then appends one JSON line to dir/index.jsonl.
+// Returns false on ANY failure (caller must abort compaction — fail
+// closed: markers must never point at missing bodies).
+inline bool writeArchiveAtomic(const std::string& dir, const std::string& fileName,
+                               const std::string& body,
+                               const std::string& indexLine) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (ec) return false;
+    const fs::path tmp = fs::path(dir) / (fileName + ".tmp");
+    const fs::path fin = fs::path(dir) / fileName;
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out << body;
+        out.flush();
+        if (!out) {
+            fs::remove(tmp, ec);
+            return false;
+        }
+    }
+    fs::rename(tmp, fin, ec);
+    if (ec) {
+        fs::remove(tmp, ec);
+        return false;
+    }
+    if (!indexLine.empty()) {
+        std::ofstream idx(fs::path(dir) / "index.jsonl",
+                          std::ios::binary | std::ios::app);
+        if (!idx) return false;
+        idx << indexLine << "\n";
+        idx.flush();
+        if (!idx) return false;
+    }
+    return true;
+}
 inline size_t resolveHistoryWindowStart(size_t historySize, int historyCap, int everyTurns,
                                         int userTurns, int& ioAppliedAtUserTurn,
                                         size_t& ioFrozenStart) {
