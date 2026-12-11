@@ -280,6 +280,32 @@ int main() {
               "A1.4 loader drops bad-keep tag");
         fs::remove_all(dir, ec);
     }
+    // ── A2.3: marker counts toward the truncate budget ───────────────
+    {
+        bool bounded = true;
+        std::string bad;
+        for (int total : {100, 500, 2000, 10000, 250000}) {
+            const std::string s(static_cast<size_t>(total), 'x');
+            for (int budget : {40, 64, 120, 200, 800}) {
+                if (budget >= total) continue;
+                auto out = compaction::truncateBody(s, budget);
+                if ((int)out.size() > budget ||
+                    out.find("[elided ") == std::string::npos) {
+                    bounded = false;
+                    bad = "total=" + std::to_string(total) +
+                          " budget=" + std::to_string(budget) +
+                          " got=" + std::to_string(out.size());
+                }
+            }
+        }
+        check(bounded, "A2.3 result + marker within budget", bad);
+        const std::string s(10000, 'y');
+        auto out = compaction::truncateBody(s, 200);
+        check(out.find("of " + compaction::humanBytes(10000)) !=
+                  std::string::npos,
+              "A2.3 marker reports true total",
+              compaction::humanBytes(10000));
+    }
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;

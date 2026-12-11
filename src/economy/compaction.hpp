@@ -306,11 +306,30 @@ inline std::string truncateBody(const std::string& s, int maxChars) {
     if (maxChars <= 0 || (int)s.size() <= maxChars)
         return s;
     const size_t total = s.size();
-    if (maxChars < 24)
+    // A2.3: the marker counts toward the budget. Its length depends on the
+    // removed byte count, which depends on the head size — iterate to a
+    // fixed point (digit counts stabilize within a few rounds).
+    auto markerFor = [&](size_t removed) {
+        return "\n…[elided " + humanBytes(removed) + " of " +
+               humanBytes(total) + "]";
+    };
+    size_t headLen = static_cast<size_t>(maxChars) > 24
+                         ? static_cast<size_t>(maxChars) - 24
+                         : 0;
+    std::string marker;
+    for (int iter = 0; iter < 4; ++iter) {
+        marker = markerFor(total - headLen);
+        if (headLen + marker.size() <= static_cast<size_t>(maxChars))
+            break;
+        headLen = static_cast<size_t>(maxChars) > marker.size()
+                      ? static_cast<size_t>(maxChars) - marker.size()
+                      : 0;
+    }
+    if (headLen == 0 || headLen + marker.size() > static_cast<size_t>(maxChars)) {
+        // Budget too small to carry a truthful marker — hard cut only.
         return s.substr(0, static_cast<size_t>(maxChars));
-    const std::string head = s.substr(0, static_cast<size_t>(maxChars - 24));
-    const size_t removed = total - head.size();
-    return head + "\n…[elided " + humanBytes(removed) + " of " + humanBytes(total) + "]";
+    }
+    return s.substr(0, headLen) + marker;
 }
 
 // Strip closed <thought>...</thought> blocks (non-greedy-ish scan).
