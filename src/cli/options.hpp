@@ -48,8 +48,7 @@ Global flags:
         }
         std::cout << ")\n";
     }
-    std::cout << R"(
-  --model <name>       Model name
+    std::cout << R"(  --model <name>       Model name
   --sandbox            Enable sandbox mode (tool restrictions)
   --sandbox-ro         Read-only sandbox (no writes, restricted exec)
   --verbose, -V        Verbose: dump full prompts each iteration

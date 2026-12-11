@@ -6,7 +6,7 @@ Global flags:
   -m, --manifest [name|path]  Agent under manifests/agents; bare -m opens the manifest browser
   --agent [name|path]  Alias for --manifest
   --iterations <n>     Max turns before forced response (default: 20)
-  --provider <name>    LLM provider (deepseek, openrouter, xai, openai-codex, groq, zen, together, fireworks)
+  --provider <name>    LLM provider (deepseek, openrouter, xai, x-ai, xai-auth, grok, openai-codex, codex-provider, groq, zen, opencode-go, opencode, together, fireworks, sambanova, cerebras, hyperbolic, llm7, nvidia, ollama, ollama-cloud, llamacpp)
   --model <name>       Model name
   --sandbox            Enable sandbox mode (tool restrictions)
   --sandbox-ro         Read-only sandbox (no writes, restricted exec)
