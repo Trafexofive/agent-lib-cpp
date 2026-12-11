@@ -176,6 +176,11 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
         if (model->cmdPalette.active()) live = true;
         if (model->dashboard.noticeExpireAtMs > 0) live = true;
         if (model->dashboard.navAnimating()) live = true;
+        // Help sheet open animation is time-driven; without a mark the
+        // idle-skip parks it at the first frame (openFrac stuck at 0.24).
+        if (model->helpVisible && model->helpOpenedAtMs > 0 &&
+            model::DashboardState::nowMs() - model->helpOpenedAtMs < 300)
+            live = true;
         if (gfx::fieldEnabled()) {
             // Wallpaper tax: match the 250ms field bucket. Keys still present immediately.
             static uint64_t lastFieldMark = 0;

@@ -1082,63 +1082,89 @@ inline void drawTranscript(inkcell::Surface& surface, inkcell::Rect body, const 
 
 inline void drawHelpOverlay(inkcell::Surface& surface, inkcell::Rect page,
                             const inkcell::CommandRegistry& reg,
-                            const char* title = "HELP") {
-    // Data-driven help from inkcell CommandRegistry (dogfood F8).
-    int width = std::max(48, std::min(page.w - 4, 78));
-    int height = std::max(20, std::min(page.h - 2, 28));
-    inkcell::Rect frame{page.x + (page.w - width) / 2, page.y + (page.h - height) / 2, width, height};
-    surface.fill(frame, " ", theme::panel_2());
-    // Help is modal: blank the page behind it so live rows do not read as
-    // bleed-through.
-    surface.fill(page, " ", theme::base_bg());
+                            const char* title = "HELP",
+                            int64_t openElapsedMs = 100000) {
+    // Calendar help sheet: bottom-anchored, rises with a 160ms ease, left
+    // accent bar, header strip, cyan key column, one-line globals footer.
+    // No category rules, no full-page dump (operator directive).
+    float rawT = std::min(1.f, std::max(0.f, static_cast<float>(openElapsedMs) / 160.f));
+    float ease = 1.f - std::pow(1.f - rawT, 3.f);
+    float openFrac = std::max(0.24f, ease);
 
-    // Flat card: panel fill plus one rule under the title. Rounded corners and
-    // mirrored corner glyphs read as cheap chrome and are easy to misuse.
-    surface.hline({frame.x, frame.y + 3}, std::max(0, frame.w), "─",
-                  theme::footer_accent_focus());
-
-    int x = frame.x + 2;
-    int y = frame.y + 1;
-    int inner = frame.w - 4;
-    const int keyCol = 14;
-
-    auto catStyle = [&](const std::string& cat) -> inkcell::Style {
-        if (cat == "CHAT" || cat == "PROMPT") return theme::green();
-        if (cat == "NAV") return theme::amber();
-        if (cat == "ACTION" || cat == "SLASH") return theme::cyan();
-        if (cat == "SYSTEM") return theme::red();
-        return theme::bright();
-    };
-
-    surface.text({x, y++}, std::string(title), theme::bright());
-    surface.text({x, y++},
-                 inkcell::text::truncate(std::string("theme ") + theme::name() +
-                                             "  ·  " + std::to_string(reg.size()) +
-                                             " commands  ·  ? or Esc closes",
-                                         inner),
-                 theme::dim());
-
+    struct HelpRow { std::string key; std::string title; std::string desc; };
+    std::vector<HelpRow> viewRows;
+    std::string globals;
     for (const auto& cat : registryCategoryOrder(reg)) {
-        if (y >= frame.bottom() - 3) break;
-        if (y > frame.y + 3) ++y;
-        surface.text({x, y++}, inkcell::text::truncate(cat, inner), catStyle(cat));
         for (const auto& cmd : reg.by_category(cat)) {
-            if (y >= frame.bottom() - 2) break;
             if (!cmd.visible || !cmd.enabled) continue;
-            std::string k = cmd.default_key.empty() ? "·" : cmd.default_key;
-            while (inkcell::text::display_width(k) < keyCol) k.push_back(' ');
-            surface.text({x, y}, inkcell::text::truncate(k, keyCol), catStyle(cat));
-            std::string desc = cmd.title;
-            if (!cmd.description.empty()) desc += "  ·  " + cmd.description;
-            surface.text({x + keyCol, y},
-                         inkcell::text::truncate(desc, std::max(0, inner - keyCol)), theme::text());
-            ++y;
+            if (cat == "THIS VIEW") {
+                viewRows.push_back({cmd.default_key, cmd.title, cmd.description});
+            } else if (cat == "GLOBAL") {
+                if (!globals.empty()) globals += "  \u00b7  ";
+                globals += cmd.default_key + " " + cmd.title;
+            }
         }
     }
+    if (viewRows.empty()) {
+        for (const auto& cat : registryCategoryOrder(reg))
+            for (const auto& cmd : reg.by_category(cat))
+                if (cmd.visible && cmd.enabled) viewRows.push_back({cmd.default_key, cmd.title, cmd.description});
+    }
 
-    surface.text({x, frame.bottom() - 2}, "?  Esc  close", theme::dim());
+    const int sheetW = std::min(page.w - 4, 68);
+    const int wantH = static_cast<int>(viewRows.size()) + 4;
+    const int fullH = std::min(page.h - 2, wantH);
+    const int curH = std::max(2, static_cast<int>(std::lround(fullH * openFrac)));
+    const int px = page.x + (page.w - sheetW) / 2;
+    const int py = page.bottom() - curH;
+    if (sheetW < 12 || curH < 2) return;
+
+    auto lerpCol = [](inkcell::Color a, inkcell::Color b, float t) {
+        auto mix = [&](int x, int y) {
+            return static_cast<int>(std::lround(x + (y - x) * t));
+        };
+        return inkcell::Color::rgb(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b));
+    };
+    auto dimBg = theme::panel_2().with_bg(
+        lerpCol(theme::panel_bg().bg, theme::base_bg().bg, openFrac * 0.78f));
+    surface.fill(page, " ", dimBg);
+
+    inkcell::Rect sheet{px, py, sheetW, curH};
+    surface.fill(sheet, " ", theme::panel_2());
+    surface.fill({px, py, 1, curH}, " ", theme::cyan().with_bg(theme::panel_2().bg));
+
+    surface.fill({px + 1, py, sheetW - 1, 1}, " ", theme::panel_3());
+    surface.text({px + 3, py}, std::string(title) + "  \u00b7  Keys",
+                 theme::bright().with_bg(theme::panel_3().bg));
+    {
+        std::string tag = "? / Esc";
+        int tx = px + sheetW - inkcell::text::display_width(tag) - 2;
+        if (tx > px + 6)
+            surface.text({tx, py}, tag, theme::dim().with_bg(theme::panel_3().bg));
+    }
+
+    int sy = py + 2;
+    for (const auto& cmd : viewRows) {
+        if (sy >= sheet.bottom() - 3) break;
+        std::string k = cmd.key.empty() ? "\u00b7" : cmd.key;
+        surface.text({px + 3, sy}, inkcell::text::truncate(k, 14),
+                     theme::cyan().with_bg(theme::panel_2().bg));
+        std::string desc = cmd.title;
+        if (!cmd.desc.empty()) desc += "  \u00b7  " + cmd.desc;
+        surface.text({px + 18, sy},
+                     inkcell::text::truncate(desc, std::max(0, sheetW - 20)),
+                     theme::text().with_bg(theme::panel_2().bg));
+        ++sy;
+    }
+
+    if (sheet.bottom() - 2 > py + 1 && !globals.empty()) {
+        surface.hline({px + 3, sheet.bottom() - 2}, std::max(0, sheetW - 5), "\u2500",
+                      theme::dim().with_bg(theme::panel_2().bg));
+        surface.text({px + 3, sheet.bottom() - 1},
+                     inkcell::text::truncate(globals, sheetW - 5),
+                     theme::dim().with_bg(theme::panel_2().bg));
+    }
 }
-
 // Default: chat command registry (palette + slash inventory).
 inline void drawHelpOverlay(inkcell::Surface& surface, inkcell::Rect page) {
     drawHelpOverlay(surface, page, chatCommandRegistry());

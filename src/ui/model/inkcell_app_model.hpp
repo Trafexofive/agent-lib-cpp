@@ -216,6 +216,7 @@ struct ShellModel : TimelineStore {
     std::string promptHistoryDraft;
 
     bool helpVisible = false;
+    int64_t helpOpenedAtMs = 0;  // help sheet open animation clock
     // Enter-on-block full-text reader (Esc/Backspace closes).
     chat::BlockReaderState blockReader;
     components::CmdPalette cmdPalette;

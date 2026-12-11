@@ -431,8 +431,9 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         if (active || armedRow) st.bold = true;
 
         if (showColumns) {
-            surface.text({xAgent, y},
-                         inkcell::text::truncate(nonempty(s.agentName, "?"), agentW), st);
+            const int agentX = xAgent + (s.isSubagent() ? 2 : 0);
+            surface.text({agentX, y},
+                         inkcell::text::truncate(nonempty(s.agentName, "?"), std::max(3, agentW - (s.isSubagent() ? 2 : 0))), st);
             std::string title = armedRow ? "(new \u00b7 armed)" : label;
             if (active && liveTurn) title += "  \u00b7 live";
             const int titleX = xTitle + (s.isSubagent() ? 2 : 0);

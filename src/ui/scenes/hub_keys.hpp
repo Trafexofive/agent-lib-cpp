@@ -141,6 +141,7 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
     // ? toggles the same card (operator directive: help on ?, Settings via pill).
     if (event.code == KeyCode::Function && event.function == 1) {
         model_->helpVisible = !model_->helpVisible;
+        if (model_->helpVisible) model_->helpOpenedAtMs = model::DashboardState::nowMs();
         return true;
     }
     if (model_->helpVisible) {
@@ -427,6 +428,7 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                 // Help card for the current section (calendar pattern), not
                 // a Settings jump. Settings stays on the pill (ctrl-j/k + enter).
                 model_->helpVisible = !model_->helpVisible;
+        if (model_->helpVisible) model_->helpOpenedAtMs = model::DashboardState::nowMs();
                 return true;
             case 'b':
             case 'B':  // toggle field on/off (global)

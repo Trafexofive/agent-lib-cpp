@@ -79,7 +79,7 @@ struct UiPrefState {
     // Keyed by id (ordering is live-first and shifts between launches).
     std::string cursorSessionId;
     std::string sessionFilter;
-    bool showSubSessions = false;
+    bool showSubSessions = true;
 };
 
 // Expand ~ to $HOME on the given path. Empty / already-absolute / no-~
@@ -290,7 +290,7 @@ inline void loadUiPrefs() {
     shad.uiDevMode = jsonGetBool(body, "ui_dev_mode", false);
     shad.cursorSessionId = jsonGetString(body, "cursor_session_id");
     shad.sessionFilter = jsonGetString(body, "session_filter");
-    shad.showSubSessions = jsonGetBool(body, "show_sub_sessions", false);
+    shad.showSubSessions = jsonGetBool(body, "show_sub_sessions", true);
     // wf_cams: entries split by 0x1e, fields by 0x1f (control chars never
     // appear in manifest paths). path|zoomX100|x|y|focus.
     {

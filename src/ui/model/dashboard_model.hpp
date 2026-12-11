@@ -108,7 +108,7 @@ struct DashboardState {
     std::string pendingSessionCursorId;
     // Sessions page: hide sub-agent sessions by default; toggle with u.
     // Persisted in ui.json (show_sub_sessions).
-    bool showSubSessions = false;
+    bool showSubSessions = true;
 
     std::vector<session::SessionManager::SessionInfo> sessions;
     std::vector<catalog::ManifestEntry> manifests;

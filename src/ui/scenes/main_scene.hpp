@@ -205,7 +205,8 @@ class MainScene final : public BaseScene {
         if (model_->helpVisible)
             chat::drawHelpOverlay(
                 surface, full, model::sectionHelpRegistry(dash.section),
-                (std::string("HELP  ·  ") + model::sectionDisplayName(dash.section)).c_str());
+                (std::string("HELP  ·  ") + model::sectionDisplayName(dash.section)).c_str(),
+                model_->helpOpenedAtMs > 0 ? (model::DashboardState::nowMs() - model_->helpOpenedAtMs) : int64_t{100000});
         components::drawCmdPalette(surface, full, model_->cmdPalette);
     }
 
