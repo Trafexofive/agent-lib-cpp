@@ -1212,8 +1212,11 @@ inline void MainScene::drawWorkflows(inkcell::Surface& surface, inkcell::Rect fr
                              selected ? theme::panel_3() : theme::panel_bg());
         if (selected)
             components::accentBar(surface, frame.x, r0, 2, theme::footer_accent_focus());
-        std::string head = (selected ? "› " : "  ") + m.name;
-        surface.text({frame.x + 2, r0}, inkcell::text::truncate(head, listW - 6),
+        const std::string owner = catalog::workflowOwnerOf(m);
+        const bool owned = !owner.empty();
+        const int indent = owned ? 2 : 0;  // nested under owner, like sub-sessions
+        std::string head = (selected ? "\u203a " : "  ") + m.name;
+        surface.text({frame.x + 2 + indent, r0}, inkcell::text::truncate(head, listW - 6 - indent),
                      selected ? theme::bright() : theme::text());
         int steps = 0;
         {
@@ -1226,9 +1229,13 @@ inline void MainScene::drawWorkflows(inkcell::Surface& surface, inkcell::Rect fr
             surface.text({frame.right() - 1 - rw, r0}, rr,
                          liveHere ? theme::green() : theme::dim());
         }
-        if (!m.summary.empty())
-            surface.text({frame.x + 3, r0 + 1},
-                         inkcell::text::truncate(m.summary, listW - 6), theme::italic_dim());
+        {
+            std::string line2 = owned ? ("\u21b3 " + owner) : std::string("standalone");
+            if (!m.summary.empty()) line2 += "  \u00b7  " + m.summary;
+            surface.text({frame.x + 3 + indent, r0 + 1},
+                         inkcell::text::truncate(line2, listW - 5 - indent),
+                         theme::italic_dim());
+        }
     }
 
     inkcell::Rect stage{frame.x + listW + 2, y, std::max(12, frame.w - listW - 2),

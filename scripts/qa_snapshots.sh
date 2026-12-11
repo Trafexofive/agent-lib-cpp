@@ -66,6 +66,8 @@ sc_hub_tour() {
   check_present hub-tour 'launchable|engine' "$OUT/05-manifests-detail.txt" "detail card present on right"
   check hub-tour '╭|╰' "$OUT/05-manifests.txt" "no card outline glyphs"
   keys 1 w; shot 06-workflows; frag_check hub-tour "$OUT/06-workflows.txt"
+  check_present hub-tour 'standalone' "$OUT/06-workflows.txt" "standalone workflows labeled"
+  check_present hub-tour 'owned|agents/' "$OUT/06-workflows.txt" "owned workflows show owner"
   keys 1 C-p; tmux send-keys -t qa 'Settings'; sleep 1; tmux send-keys -t qa Enter; sleep 2; shot 07-settings; frag_check hub-tour "$OUT/07-settings.txt"
   check_present hub-tour 'Hub Field' "$OUT/07-settings.txt" "settings page actually opened"
   stop

@@ -750,6 +750,31 @@ struct ManifestEntry {
     bool nested = false;       // specialist under another agent
     bool builtin = false;      // under built-in/
 };
+// Workflow ownership: a workflow under <owner>/workflows/ belongs to
+// <owner> (any manifest kind can own workflows — agents, tools, feeds,
+// relics; many-to-many ownership is future work, today the nearest
+// ancestor manifest on disk wins). Top-level workflows/*.yml are
+// standalone. Returns "" for standalone.
+inline std::string workflowOwnerOf(const ManifestEntry& e) {
+    std::vector<std::string> segs;
+    std::string cur;
+    for (char c : e.relPath) {
+        if (c == '/') { segs.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    if (!cur.empty()) segs.push_back(cur);
+    int at = -1;
+    for (int i = 0; i < (int)segs.size(); ++i)
+        if (segs[i] == "workflows") at = i;
+    if (at <= 0) return "";
+    std::string out;
+    for (int i = 0; i < at; ++i) {
+        if (!out.empty()) out += "/";
+        out += segs[i];
+    }
+    return out;
+}
+
 
 inline bool shouldSkipManifestDir(const fs::path& p) {
     std::string name = p.filename().string();

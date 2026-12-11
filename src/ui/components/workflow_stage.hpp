@@ -65,9 +65,14 @@ inline void drawWorkflowDetail(inkcell::Surface& surface, inkcell::Rect frame,
         surface.text({std::max(frame.x + 2, frame.right() - rw - 2), frame.y},
                      inkcell::text::truncate(right, frame.w - 8), rightSt);
     }
-    if (!mf.summary.empty())
+    {
+        // Ownership line: standalone vs owned-by-<manifest> (any kind).
+        const std::string owner = catalog::workflowOwnerOf(m);
+        std::string line2 = owner.empty() ? "standalone" : ("owned by " + owner);
+        if (!mf.summary.empty()) line2 += "  \u00b7  " + mf.summary;
         surface.text({frame.x + 2, frame.y + 1},
-                     inkcell::text::truncate(mf.summary, frame.w - 4), theme::italic_dim());
+                     inkcell::text::truncate(line2, frame.w - 4), theme::italic_dim());
+    }
 
     int bodyTop = frame.y + 3;
     int eventH = liveHere ? std::min(5, std::max(2, frame.h / 6)) : 0;
