@@ -41,6 +41,9 @@ static CompactionConfig aggressiveConfig() {
     c.defaultPolicy.keep = "tail";
     c.defaultPolicy.keepLast = 1;
     c.defaultPolicy.truncateChars = 120;
+    // A1.3: classified kinds resolve via their named tag (or baseline),
+    // never via defaultPolicy — set the agent tag explicitly here.
+    c.tags["agent"] = CompactionTagPolicy{"tail", 1, 120, true};
     c.outputMode = "summarize_rules";
     return c;
 }
@@ -192,11 +195,39 @@ int main() {
         for (int i = 0; i < 6; ++i)
             hist.push_back("Agent: " + std::string(400, 'm'));
         auto cfg = aggressiveConfig();
-        cfg.defaultPolicy.keepLast = 1;
+        cfg.tags["agent"].keepLast = 1;  // explicit tag (A1.3: no default fallthrough)
         auto r = compaction::compactHistory(hist, cfg);
         check(r.bytesBefore > r.bytesAfter, "bytes measured and decreased",
               std::to_string(r.bytesBefore) + " -> " + std::to_string(r.bytesAfter));
         check(r.tokensAfter <= r.tokensBefore, "tokens measured and not increased");
+    }
+
+    // ── A1.3: explicit kind table, no silent default fallthrough ──
+    {
+        // Agent lines with NO agent tag: baseline tail-12 applies, NOT
+        // defaultPolicy.keepLast=1.
+        std::vector<std::string> hist;
+        for (int i = 0; i < 20; ++i)
+            hist.push_back("Agent: line " + std::to_string(i));
+        CompactionConfig cfg;
+        cfg.configured = true; cfg.enabled = true;
+        cfg.defaultPolicy.keep = "tail"; cfg.defaultPolicy.keepLast = 1;
+        cfg.outputMode = "summarize_rules";
+        auto r = compaction::compactHistory(hist, cfg);
+        check(r.lines.size() == 12, "A1.3 missing agent tag -> baseline tail 12",
+              std::to_string(r.lines.size()));
+        // Other lines DO use defaultPolicy (explicit mayUseDefault).
+        std::vector<std::string> hist2;
+        for (int i = 0; i < 10; ++i)
+            hist2.push_back("raw line " + std::to_string(i));
+        auto r2 = compaction::compactHistory(hist2, cfg);
+        check(r2.lines.size() == 1, "A1.3 Other -> defaultPolicy tail 1",
+              std::to_string(r2.lines.size()));
+        // Explicit tail keepLast=0 keeps none (no inheritance).
+        CompactionConfig cfg3 = cfg;
+        cfg3.tags["other"] = CompactionTagPolicy{"tail", 0, 0, true};
+        auto r3 = compaction::compactHistory(hist2, cfg3);
+        check(r3.lines.empty(), "A1.3 explicit tail keepLast=0 keeps none");
     }
 
     // ── A8: atomic archive write + index ───────────────────────────────

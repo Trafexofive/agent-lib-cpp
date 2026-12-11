@@ -29,6 +29,19 @@ inline CompactionTagPolicy tagOrDefault(const CompactionConfig& cfg, const std::
     return cfg.defaultPolicy;
 }
 
+// Shared profile baseline per tag key — single source for applyProfile and
+// policyForKind's explicit missing-tag fallback (A1.3).
+inline CompactionTagPolicy baselinePolicyForKey(const std::string& key) {
+    if (key == "user" || key == "parent") return CompactionTagPolicy{"all", 0, 0, true};
+    if (key == "thought") return CompactionTagPolicy{"none", 0, 0, true};
+    if (key == "action") return CompactionTagPolicy{"tail", 12, 1200, true};
+    if (key == "result") return CompactionTagPolicy{"tail", 12, 1000, true};
+    if (key == "response") return CompactionTagPolicy{"tail", 4, 4000, true};
+    if (key == "agent") return CompactionTagPolicy{"tail", 12, 4000, true};
+    if (key == "system") return CompactionTagPolicy{"tail", 12, 1200, true};
+    return CompactionTagPolicy{};
+}
+
 // Expand profile → base policy (overrides merge later in loader).
 inline void applyProfile(CompactionConfig& cfg) {
     std::string p = cfg.profile;
@@ -41,15 +54,9 @@ inline void applyProfile(CompactionConfig& cfg) {
     cfg.defaultPolicy.keep = "tail";
     cfg.defaultPolicy.keepLast = 6;
     cfg.defaultPolicy.truncateChars = 2000;
-    cfg.tags["user"] = CompactionTagPolicy{"all", 0, 0, true};
-    cfg.tags["parent"] = CompactionTagPolicy{"all", 0, 0, true};
-    cfg.tags["thought"] = CompactionTagPolicy{"none", 0, 0, true};
-    cfg.tags["action"] = CompactionTagPolicy{"tail", 12, 1200, true};
-    cfg.tags["result"] = CompactionTagPolicy{"tail", 12, 1000, true};
-    cfg.tags["response"] = CompactionTagPolicy{"tail", 4, 4000, true};
-    // Line-level buckets used by the engine
-    cfg.tags["agent"] = CompactionTagPolicy{"tail", 12, 4000, true};
-    cfg.tags["system"] = CompactionTagPolicy{"tail", 12, 1200, true};
+    for (const char* key : {"user", "parent", "thought", "action", "result",
+                          "response", "agent", "system"})
+        cfg.tags[key] = baselinePolicyForKey(key);
     if (cfg.neverDrop.empty())
         cfg.neverDrop = {"pin", "open_ask"};
     if (cfg.outputMode.empty())
@@ -188,6 +195,34 @@ inline std::string kindName(LineKind k) {
     }
 }
 
+// A1.3: explicit LineKind -> policy-key table. ONLY Other may fall through
+// to cfg.defaultPolicy; the four classified kinds resolve to their named
+// tag or the shared baseline — never silently to defaultPolicy. (Thought /
+// action / result / response are pseudo-tags handled by finer-tag code.)
+struct KindPolicyEntry {
+    LineKind kind;
+    const char* key;
+    bool mayUseDefault;
+};
+inline constexpr KindPolicyEntry kKindPolicyTable[] = {
+    {LineKind::User, "user", false},
+    {LineKind::Parent, "parent", false},
+    {LineKind::Agent, "agent", false},
+    {LineKind::System, "system", false},
+    {LineKind::Other, "other", true},
+};
+
+inline CompactionTagPolicy policyForKind(const CompactionConfig& cfg, LineKind kind) {
+    for (const auto& e : kKindPolicyTable) {
+        if (e.kind != kind) continue;
+        auto it = cfg.tags.find(e.key);
+        if (it != cfg.tags.end()) return it->second;
+        if (e.mayUseDefault) return cfg.defaultPolicy;
+        return baselinePolicyForKey(e.key);
+    }
+    return cfg.defaultPolicy;  // unreachable: table covers every LineKind
+}
+
 inline bool isNeverDropLine(const std::string& h, const std::vector<std::string>& neverDrop) {
     std::string lower = h;
     std::transform(lower.begin(), lower.end(), lower.begin(),
@@ -319,8 +354,7 @@ inline std::string transformLine(const std::string& h, const CompactionConfig& c
         }
     }
 
-    std::string kn = kindName(lk);
-    auto pol = tagOrDefault(cfg, kn);
+    auto pol = policyForKind(cfg, lk);
     // Prefer finer tags when content looks like result
     if (lk == LineKind::System) {
         auto rp = cfg.tags.find("result");
@@ -458,8 +492,9 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
             keep[i] = true;
     }
 
-    auto applyKind = [&](const std::string& kn) {
-        auto pol = tagOrDefault(cfg, kn);
+    auto applyKind = [&](LineKind kind) {
+        const std::string kn = kindName(kind);
+        auto pol = policyForKind(cfg, kind);
         auto it = byKind.find(kn);
         if (it == byKind.end())
             return;
@@ -473,8 +508,9 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
             // only protected already marked
             return;
         }
-        // tail
-        int n = pol.keepLast > 0 ? pol.keepLast : cfg.defaultPolicy.keepLast;
+        // tail: keepLast is explicit (0 keeps none; <0 clamped). No silent
+        // inheritance from defaultPolicy — loaders default it to 8.
+        int n = pol.keepLast;
         if (n < 0)
             n = 0;
         int start = std::max(0, (int)idxs.size() - n);
@@ -482,9 +518,9 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
             keep[idxs[static_cast<size_t>(j)]] = true;
     };
 
-    // Apply known kinds + default for other
-    for (const auto& kn : {"user", "parent", "agent", "system", "other"})
-        applyKind(kn);
+    // Apply every classified kind via the explicit table (A1.3).
+    for (const auto& e : kKindPolicyTable)
+        applyKind(e.kind);
 
     // Honest tag mapping. Tool results arrive as System: lines, so a manifest
     // asking result:{keep: all} must protect them. Before this, that policy was
