@@ -20,6 +20,7 @@
 #include <fstream>
 
 #include "../core/types.hpp"
+#include "profiles.hpp"
 
 namespace cortex {
 namespace mk3 {
@@ -106,58 +107,23 @@ inline void applyProfile(CompactionConfig& cfg) {
     if (cfg.outputMode.empty())
         cfg.outputMode = "summarize_rules";
 
-    if (p == "trim") {
-        // 0 LLM. Deterministic shrink only. No archive, no summarize_llm path.
-        if (cfg.triggerContextPct <= 0)
-            cfg.triggerContextPct = 0.80;
-        if (cfg.triggerContextTokens <= 0)
-            cfg.triggerContextTokens = 72000;
-        cfg.filter.tags["thought"] = CompactionTagPolicy{"none", 0, 0, true};
-        cfg.filter.tags["action"] = CompactionTagPolicy{"tail", 8, 800, true};
-        cfg.filter.tags["result"] = CompactionTagPolicy{"tail", 8, 600, true};
-        cfg.filter.tags["response"] = CompactionTagPolicy{"tail", 3, 2400, true};
-        cfg.filter.tags["agent"] = CompactionTagPolicy{"tail", 8, 2000, true};
-        cfg.filter.tags["system"] = CompactionTagPolicy{"tail", 8, 800, true};
-        cfg.archiveEnabled = false;
-        cfg.outputMode = "summarize_rules";
-    } else if (p == "light") {
-        if (cfg.triggerContextPct <= 0)
-            cfg.triggerContextPct = 0.85;
-        cfg.filter.tags["thought"] = CompactionTagPolicy{"tail", 2, 800, true};
-        cfg.filter.tags["result"].keepLast = 24;
-        cfg.filter.tags["agent"].keepLast = 24;
-        cfg.filter.tags["system"].keepLast = 24;
-        cfg.archiveEnabled = false;
-    } else if (p == "aggressive") {
-        if (cfg.triggerContextPct <= 0)
-            cfg.triggerContextPct = 0.50;
-        if (cfg.triggerContextTokens <= 0)
-            cfg.triggerContextTokens = 40000;
-        cfg.filter.defaultPolicy.keepLast = 4;
-        cfg.filter.tags["thought"] = CompactionTagPolicy{"none", 0, 0, true};
-        cfg.filter.tags["action"] = CompactionTagPolicy{"tail", 6, 600, true};
-        cfg.filter.tags["result"] = CompactionTagPolicy{"tail", 6, 600, true};
-        cfg.filter.tags["response"] = CompactionTagPolicy{"tail", 2, 2000, true};
-        cfg.filter.tags["agent"] = CompactionTagPolicy{"tail", 6, 2000, true};
-        cfg.filter.tags["system"] = CompactionTagPolicy{"tail", 6, 600, true};
-        cfg.archiveEnabled = false;
-    } else if (p == "archive_first") {
-        if (cfg.triggerContextPct <= 0)
-            cfg.triggerContextPct = 0.60;
-        cfg.archiveEnabled = true;
-        if (cfg.archiveSink.empty())
-            cfg.archiveSink = "artifact";
-        cfg.outputMode = "summarize_rules";
-    } else {
-        // balanced (default profile)
-        if (cfg.triggerContextPct <= 0)
-            cfg.triggerContextPct = 0.65;
-        if (cfg.triggerContextTokens <= 0)
-            cfg.triggerContextTokens = 60000;
-        cfg.archiveEnabled = true;
-        if (cfg.archiveSink.empty())
-            cfg.archiveSink = "artifact";
-    }
+    // B2.1: profile deltas are data (profiles.hpp); baseline above is shared.
+    const ProfileDef* def = findProfile(p);
+    if (!def) def = findProfile("balanced");  // historical fall-through;
+    // unknown names are rejected at load by validateCompactionConfig.
+    if (def->triggerPct > 0 && cfg.triggerContextPct <= 0)
+        cfg.triggerContextPct = def->triggerPct;
+    if (def->triggerTokens > 0 && cfg.triggerContextTokens <= 0)
+        cfg.triggerContextTokens = def->triggerTokens;
+    if (def->defaultKeepLast >= 0)
+        cfg.filter.defaultPolicy.keepLast = def->defaultKeepLast;
+    for (const auto& [key, pol] : def->tagOverrides)
+        cfg.filter.tags[key] = pol;
+    cfg.archiveEnabled = def->archiveEnabled;
+    if (def->archiveEnabled && cfg.archiveSink.empty())
+        cfg.archiveSink = "artifact";
+    if (def->outputMode[0])
+        cfg.outputMode = def->outputMode;
 
     if (cfg.cooldownMinTurns <= 0)
         cfg.cooldownMinTurns = (p == "trim") ? 8 : 2;
