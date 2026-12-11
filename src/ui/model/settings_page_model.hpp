@@ -172,6 +172,23 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
         });
 
     // ── SESSION ────────────────────────────────────────────────────────────
+    p.add_enum("CHROME", "chrome.start_page", "Start Page",
+               {"Home", "Sessions", "Manifests"},
+               m.startSectionPref == 1   ? std::string("Sessions")
+               : m.startSectionPref == 2 ? std::string("Manifests")
+                                         : std::string("Home"))
+        .desc("Hub section shown at launch (ui.json start_section)")
+        .on_change([&m](const inkcell::YamlValue& v) {
+            const std::string s = v.as_string();
+            m.startSectionPref = s == "Sessions" ? 1 : s == "Manifests" ? 2 : 0;
+        });
+    p.add_bool("SESSION", "session.sub_agents", "Sub-Agents Shown",
+               m.dashboard.showSubSessions)
+        .desc("Nest sub-agent sessions under their parent (Sessions page)")
+        .on_change([&m](const inkcell::YamlValue& v) {
+            m.dashboard.showSubSessions = v.as_bool();
+            m.dashboard.refreshSessions(session::SessionManager(), m.globalSessions);
+        });
     p.add_path("SESSION", "session.cwd", "Working Directory", m.sessionCwd)
         .bind(&m.sessionCwd)
         .desc("Directory the agent operates in")
@@ -194,6 +211,14 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
     // ── INFO / ACTIONS ────────────────────────────────────────────────
     p.add_info("INFO", "info.prefs", "UI Prefs Path", [] { return uiPrefsPath(); })
         .desc("Where Cortex persists UI state");
+    p.add_info("INFO", "info.build", "Build", [] {
+        std::string b = "v3.1.0";
+#ifdef CORTEX_BUILD_STAMP
+        b += " · b" CORTEX_BUILD_STAMP;
+#endif
+        return b;
+    })
+        .desc("Binary build stamp (footer shows the same commit)");
     p.add_info("INFO", "info.tools", "Loaded Tools", [&m] {
                    return std::to_string(m.rootAgent ? m.rootAgent->toolNames().size() : 0);
                })

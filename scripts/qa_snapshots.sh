@@ -122,14 +122,27 @@ sc_header() {
   stop
 }
 
+sc_settings_audit() {
+  start setaudit
+  keys 1 C-p; tmux send-keys -t qa 'Settings'; sleep 1; tmux send-keys -t qa Enter; sleep 2
+  tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Sub-Agents'; sleep 1.2; shot 50-set-subagents
+  check_present settings-audit 'Sub-Agents Shown' "$OUT/50-set-subagents.txt" "Sub-Agents toggle row exists"
+  tmux send-keys -t qa Escape; sleep 0.8; tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Start Page'; sleep 1.2; shot 51-set-startpage
+  check_present settings-audit 'Start Page' "$OUT/51-set-startpage.txt" "Start Page enum row exists"
+  tmux send-keys -t qa Escape; sleep 0.8; tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Build'; sleep 1.2; shot 52-set-build
+  check_present settings-audit 'Build' "$OUT/52-set-build.txt" "Build info row exists"
+  stop
+}
+
 ran=0
-for sc in ${@:-hub-tour help nested sessions header}; do
+for sc in ${@:-hub-tour help nested sessions header settings-audit}; do
   case "$sc" in
     hub-tour) sc_hub_tour ;;
     help) sc_help ;;
     nested) sc_nested ;;
     sessions) sc_sessions ;;
     header) sc_header ;;
+    settings-audit) sc_settings_audit ;;
     *) note "unknown scenario: $sc"; fails=$((fails+1)) ;;
   esac
   ran=$((ran+1))

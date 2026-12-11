@@ -55,6 +55,12 @@ inline void initializeChatModel(const std::shared_ptr<ShellModel> &model,
     if (cfg.startAtManifests) {
         model->dashboard.select(model::DashboardSection::Manifests);
         model->dashboard.refreshManifests();
+    } else if (model->startSectionPref >= 0 &&
+               model->startSectionPref <= 2) {
+        // Settings CHROME.start_page (persisted in ui.json).
+        model->dashboard.select(
+            static_cast<model::DashboardSection>(model->startSectionPref));
+        if (model->startSectionPref == 2) model->dashboard.refreshManifests();
     }
     model->promptHistory = chat::loadPromptHistory();
     model->promptHistoryIndex = static_cast<int>(model->promptHistory.size());
