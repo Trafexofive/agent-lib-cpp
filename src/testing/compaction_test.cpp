@@ -549,6 +549,34 @@ int main() {
               "B3.1 error carries file:line", ljoined);
         fs::remove_all(dir, ec);
     }
+    // ── D3.1: rebuild pre-compaction history from archive + retained ──
+    {
+        std::vector<std::string> hist;
+        hist.push_back("User: brief");
+        for (int i = 0; i < 10; ++i)
+            hist.push_back("Agent: narrative-" + std::to_string(i));
+        for (int i = 0; i < 4; ++i)
+            hist.push_back("System: result tool=t body-" + std::to_string(i));
+        CompactionConfig cfg;
+        cfg.configured = true; cfg.enabled = true;
+        cfg.profile = "balanced";
+        compaction::applyProfile(cfg);
+        cfg.filter.tags["agent"].keepLast = 2;
+        cfg.filter.tags["agent"].truncateChars = 0;  // identity transform
+        cfg.filter.tags["system"].truncateChars = 0;
+        auto r = compaction::compactHistory(hist, cfg);
+        check(r.dropped > 0 && !r.archiveBody.empty(), "D3.1 drops archived");
+        auto rebuilt = compaction::rebuildHistory(r.archiveBody, r.lines);
+        check(rebuilt == hist, "D3.1 rebuild == original (no elision)",
+              std::to_string(rebuilt.size()) + " vs " + std::to_string(hist.size()));
+        // Legacy archive without @index: dropped append at end, retained first.
+        const std::string legacyArch =
+            "## dropped [agent]\n\nAgent: legacy-gone\n\n";
+        auto reb2 = compaction::rebuildHistory(legacyArch, {"User: brief"});
+        check(reb2.size() == 2 && reb2[0] == "User: brief" &&
+                  reb2[1] == "Agent: legacy-gone",
+              "D3.1 legacy archive appends dropped at end");
+    }
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;

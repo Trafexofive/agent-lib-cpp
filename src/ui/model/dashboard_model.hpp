@@ -8,6 +8,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <cstdlib>
 #include <ctime>
 #include <string>
@@ -112,6 +114,7 @@ struct DashboardState {
     // Selection-move animation clock (bg highlight ease, 120ms).
     int64_t selAnimStartMs = 0;
     int selAnimKey = -1;
+    std::map<std::string, std::string> lastCompaction;  // D2.1 per-session one-liner
     // Relics live-health cache (2s TTL; 'p' on Relics page forces re-probe).
     std::map<std::string, bool> relicHealth;
     int64_t relicHealthAtMs = 0;
@@ -498,6 +501,44 @@ struct DashboardState {
         else
             sessionIndex =
                 std::max(0, std::min(static_cast<int>(sessions.size()) - 1, sessionIndex));
+        // D2.1: last-compaction one-liner per session (records/index tail).
+        lastCompaction.clear();
+        for (const auto& s : sessions) {
+            if (s.isSubagent()) continue;
+            const std::filesystem::path dir =
+                std::filesystem::path(".cortex") / "compact" / s.id;
+            std::string last;
+            for (const char* fname : {"records.jsonl", "index.jsonl"}) {
+                std::ifstream in(dir / fname);
+                if (!in) continue;
+                std::string line, tail;
+                while (std::getline(in, line))
+                    if (!line.empty()) tail = line;
+                if (!tail.empty()) { last = tail; break; }
+            }
+            if (last.empty()) continue;
+            auto numAfter = [&](const char* key, int& out) -> bool {
+                const size_t p = last.find(key);
+                if (p == std::string::npos) return false;
+                try { out = std::stoi(last.substr(p + std::string(key).size())); }
+                catch (...) { return false; }
+                return true;
+            };
+            int turn = -1, droppedN = 0, tb = 0, ta = 0;
+            const bool okT = numAfter("\"turn\":", turn);
+            numAfter("\"dropped\":", droppedN);
+            numAfter("\"tokens_before\":", tb);
+            numAfter("\"tokens_after\":", ta);
+            if (!okT) continue;
+            std::string summary = "t" + std::to_string(turn);
+            if (droppedN > 0) summary += " \u00b7 " + std::to_string(droppedN) + " dropped";
+            if (tb > 0) {
+                long long pct = (long long)(tb - ta) * 100 / tb;
+                summary += " \u00b7 " + std::string(pct >= 0 ? "-" : "+") +
+                           std::to_string(pct >= 0 ? pct : -pct) + "% tok";
+            }
+            lastCompaction[s.id] = summary;
+        }
     }
 
     static bool containsFold(const std::string& hay, const std::string& needle) {

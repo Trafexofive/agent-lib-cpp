@@ -10,6 +10,10 @@
 #include "src/manifest/agent_catalog.hpp"
 #include "src/providers/factory.hpp"
 #include "src/session/manager.hpp"
+#include "src/economy/compaction.hpp"
+#include <filesystem>
+#include <fstream>
+#include <optional>
 
 namespace cortex::mk3::cli {
 
@@ -293,6 +297,79 @@ static int cmdSessions(const CliConfig& cli) {
             if (content.size() > 200)
                 content = content.substr(0, 197) + "...";
             std::cout << "[" << n++ << "] " << role << ": " << content << "\n";
+        }
+        return 0;
+    }
+
+    if (cli.sessionsSubcommand == "compactions") {
+        // D3.2: per-compaction records + rebuild diff summary (text view).
+        if (cli.sessionsTarget.empty()) {
+            std::cerr << "Usage: cortex-mk3 sessions compactions <id> [--full]\n";
+            return 1;
+        }
+        if (!sm.exists(cli.sessionsTarget)) {
+            std::cerr << "Session not found: " << cli.sessionsTarget << "\n";
+            return 1;
+        }
+        namespace fs = std::filesystem;
+        const fs::path dir = fs::path(".cortex") / "compact" / cli.sessionsTarget;
+        std::vector<std::string> recordLines;
+        for (const char* fname : {"records.jsonl", "index.jsonl"}) {
+            std::ifstream in(dir / fname);
+            std::string line;
+            while (std::getline(in, line))
+                if (!line.empty()) recordLines.push_back(line);
+        }
+        if (recordLines.empty()) {
+            std::cout << "(no compaction records for " << cli.sessionsTarget << ")\n";
+            return 0;
+        }
+        auto numAfter = [](const std::string& js, const char* key, int& out) {
+            const size_t p = js.find(key);
+            if (p == std::string::npos) return false;
+            try { out = std::stoi(js.substr(p + std::string(key).size())); }
+            catch (...) { return false; }
+            return true;
+        };
+        std::cout << "Compactions: " << cli.sessionsTarget << "\n";
+        for (const auto& line : recordLines) {
+            int turn = -1, droppedN = 0, keptN = 0, tb = 0, ta = 0;
+            numAfter(line, "\"turn\":", turn);
+            numAfter(line, "\"dropped\":", droppedN);
+            numAfter(line, "\"kept\":", keptN);
+            numAfter(line, "\"tokens_before\":", tb);
+            numAfter(line, "\"tokens_after\":", ta);
+            std::cout << "  t" << turn << " dropped=" << droppedN
+                      << " kept=" << keptN << " tok " << tb << "->" << ta << "\n";
+        }
+        Session s = sm.load(cli.sessionsTarget);
+        std::vector<std::string> retained;
+        for (const auto& rec : s.records) {
+            const char* pfx = rec.role == SessionRecord::USER    ? "User: "
+                              : rec.role == SessionRecord::AGENT ? "Agent: "
+                                                                   : "System: ";
+            retained.push_back(pfx + rec.content);
+        }
+        std::string addr;
+        if (auto ap = recordLines.back().find("\"address\":\"");
+            ap != std::string::npos) {
+            const size_t as = ap + 12;
+            const size_t ae = recordLines.back().find('"', as);
+            if (ae != std::string::npos) addr = recordLines.back().substr(as, ae - as);
+        }
+        std::optional<std::string> body;
+        if (!addr.empty())
+            body = compaction::readCtxAddress(addr, ".cortex/compact");
+        if (body) {
+            auto rebuilt = compaction::rebuildHistory(*body, retained);
+            std::cout << "rebuild: " << rebuilt.size() << " lines (" << retained.size()
+                      << " retained + archived drops at original positions; elided lines stay elided)\n";
+            if (cli.sessionsTargetArg == "--full") {
+                for (size_t i = 0; i < rebuilt.size(); ++i)
+                    std::cout << "  " << i << ": " << rebuilt[i] << "\n";
+            }
+        } else {
+            std::cout << "rebuild: archive body unavailable for latest record\n";
         }
         return 0;
     }

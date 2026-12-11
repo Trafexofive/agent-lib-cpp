@@ -554,6 +554,8 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
             };
             field("agent", nonempty(sel->agentName, "?"), theme::kindAccent("agent", true));
             field("model", nonempty(sel->model, "model unknown"), theme::text());
+        { auto lc = dash.lastCompaction.find(sel->id);
+          if (lc != dash.lastCompaction.end()) field("compact", lc->second, theme::dim()); }
             field("turns", std::to_string(sel->turnCount), theme::text());
             field("updated", model::relativeTimeAgo(sel->updated), theme::text());
             {

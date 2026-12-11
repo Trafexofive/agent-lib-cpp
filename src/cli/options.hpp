@@ -634,6 +634,12 @@ static CliConfig parseArgs(int argc, char* argv[]) {
                 cli.sessionsSubcommand = "show";
                 if (optind < argc)
                     cli.sessionsTarget = argv[optind++];
+            } else if (sub == "compactions") {
+                cli.sessionsSubcommand = "compactions";
+                if (optind < argc)
+                    cli.sessionsTarget = argv[optind++];
+                if (optind < argc && std::string(argv[optind]) == "--full")
+                    cli.sessionsTargetArg = argv[optind++];
             } else if (sub == "rm" || sub == "remove" || sub == "delete") {
                 cli.sessionsSubcommand = "rm";
                 if (optind < argc)

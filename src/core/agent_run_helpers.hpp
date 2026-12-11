@@ -563,6 +563,19 @@ inline std::string ctxEconomyUiLine(const char* code, int dropped, int kept) {
            " kept=" + std::to_string(kept);
 }
 
+// D2.1: measured-savings badge (tokensBefore/After from the real vectors).
+inline std::string ctxEconomyUiLine(const char* code, int dropped, int kept,
+                                    long long tokensBefore, long long tokensAfter) {
+    std::string out = ctxEconomyUiLine(code, dropped, kept);
+    if (tokensBefore > 0) {
+        long long saved = tokensBefore - tokensAfter;
+        long long pct = tokensBefore > 0 ? (saved * 100) / tokensBefore : 0;
+        out += " · " + std::string(pct >= 0 ? "-" : "+") +
+               std::to_string(pct >= 0 ? pct : -pct) + "% tok";
+    }
+    return out;
+}
+
 enum class TransportClass {
     HardOperator,
     HardExternal,

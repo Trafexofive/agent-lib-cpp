@@ -690,7 +690,7 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
             r.droppedByClass[sourceClassName(
                 classifySourceClass(history[i], classifyLine(history[i])))]++;
             if (cfg.archiveEnabled && cfg.archiveSink != "none") {
-                arch << "## dropped [" << kindName(classifyLine(history[i])) << "]\n\n";
+                arch << "## dropped [" << kindName(classifyLine(history[i])) << "] @" << i << "\n\n";
                 arch << history[i] << "\n\n";
             }
             // C3.1/C3.2: dropped NARRATIVE lines feed the LLM slice (hard
@@ -866,6 +866,67 @@ inline std::optional<std::string> readCtxAddress(const std::string& addr,
         return body;
     }
     return std::nullopt;
+}
+
+// D3.1: rebuild pre-compaction history from an archive body + the retained
+// (post-compaction) lines. Dropped lines carry their original index
+// ("## dropped [kind] @<i>"); legacy archives without @index append their
+// dropped lines at the end, in encounter order. Elided-but-retained lines
+// stay elided \u2014 rebuild is exact for drops, best-effort for elisions
+// (the archive stores dropped bodies only, by design A8.1).
+inline std::vector<std::string> rebuildHistory(const std::string& archiveBody,
+                                               const std::vector<std::string>& retained) {
+    struct Drop { int pos; std::string text; };
+    std::vector<Drop> drops;
+    {
+        const std::string marker = "## dropped [";
+        size_t at = 0;
+        while (true) {
+            const size_t m = archiveBody.find(marker, at);
+            if (m == std::string::npos) break;
+            const size_t hdrEnd = archiveBody.find('\n', m);
+            if (hdrEnd == std::string::npos) break;
+            int pos = -1;
+            const size_t atSign = archiveBody.rfind('@', hdrEnd);
+            const size_t hdrStart = archiveBody.rfind(marker, hdrEnd);
+            if (atSign != std::string::npos && atSign > hdrStart) {
+                try { pos = std::stoi(archiveBody.substr(atSign + 1)); } catch (...) { pos = -1; }
+            }
+            size_t bodyStart = hdrEnd + 1;
+            while (bodyStart < archiveBody.size() && archiveBody[bodyStart] == '\n') ++bodyStart;
+            const size_t next = archiveBody.find(marker, bodyStart);
+            std::string text = archiveBody.substr(
+                bodyStart, (next == std::string::npos ? archiveBody.size() : next) - bodyStart);
+            while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
+                text.pop_back();
+            // Archive bodies are single history lines; embedded newlines from
+            // the original line are preserved verbatim above.
+            drops.push_back({pos, text});
+            at = (next == std::string::npos) ? archiveBody.size() : next;
+        }
+    }
+    const size_t total = retained.size() + drops.size();
+    std::vector<std::string> slots(total);
+    std::vector<char> filled(total, 0);
+    std::vector<std::string> legacy;
+    for (const auto& d : drops) {
+        if (d.pos >= 0 && d.pos < (int)total && !filled[static_cast<size_t>(d.pos)]) {
+            slots[static_cast<size_t>(d.pos)] = d.text;
+            filled[static_cast<size_t>(d.pos)] = 1;
+        } else {
+            legacy.push_back(d.text);
+        }
+    }
+    size_t ri = 0;
+    std::vector<std::string> out;
+    out.reserve(total);
+    for (size_t i = 0; i < total; ++i) {
+        if (filled[i]) { out.push_back(slots[i]); continue; }
+        if (ri < retained.size()) { out.push_back(retained[ri++]); continue; }
+        if (!legacy.empty()) { out.push_back(legacy.front()); legacy.erase(legacy.begin()); continue; }
+        break;
+    }
+    return out;
 }
 // Resolve history window start under history_cap + every_turns.
 // userTurns = count of User: lines in full history.

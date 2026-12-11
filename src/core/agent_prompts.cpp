@@ -617,6 +617,31 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
         // A8 fail-closed: the archive must be durably written BEFORE the
         // history is replaced. Any failure aborts compaction entirely —
         // elision markers must never point at missing bodies.
+            auto classJson = [](const std::map<std::string, int>& m) {
+                std::string out = "{";
+                bool first = true;
+                for (const auto& [k, v] : m) {
+                    if (!first) out += ",";
+                    first = false;
+                    out += "\"" + k + "\":" + std::to_string(v);
+                }
+                return out + "}";
+            };
+            auto recordJson = [&](const std::string& fileName) {
+                std::ostringstream js;
+                js << "{\"file\":\"" << fileName << "\",\"turn\":" << userTurns
+                   << ",\"code\":\"" << code << "\",\"profile\":\"" << cfg.profile << "\""
+                   << ",\"dropped\":" << cr.dropped << ",\"kept\":" << cr.kept
+                   << ",\"bytes\":" << cr.archiveBody.size()
+                   << ",\"tokens_before\":" << cr.tokensBefore
+                   << ",\"tokens_after\":" << cr.tokensAfter
+                   << ",\"duration_us\":" << cr.durationUs
+                   << ",\"address\":\"ctx://" << sessionId << "/" << userTurns << "\""
+                   << ",\"dropped_by_class\":" << classJson(cr.droppedByClass)
+                   << ",\"elided_by_class\":" << classJson(cr.elidedByClass)
+                   << ",\"intact_by_class\":" << classJson(cr.intactByClass) << "}";
+                return js.str();
+            };
         const bool archiveRequired =
             cfg.archiveEnabled && cfg.archiveSink != "none" && cr.dropped > 0;
         bool archiveWritten = false;
@@ -626,16 +651,11 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
                 "t" + std::to_string(userTurns) + ext;
             const std::string dir =
                 (std::filesystem::path(".cortex") / "compact" / sessionId).string();
-            std::ostringstream idx;
-            idx << "{\"file\":\"" << fileName << "\",\"turn\":" << userTurns
-                << ",\"dropped\":" << cr.dropped << ",\"kept\":" << cr.kept
-                << ",\"bytes\":" << cr.archiveBody.size()
-                << ",\"tokens_before\":" << cr.tokensBefore
-                << ",\"tokens_after\":" << cr.tokensAfter << "}";
+            const std::string idxLine = recordJson(fileName);
             const bool bodyOk = !cr.archiveBody.empty();
             if (!bodyOk ||
                 !compaction::writeArchiveAtomic(dir, fileName, cr.archiveBody,
-                                                 idx.str())) {
+                                                 idxLine)) {
                 std::fprintf(stderr,
                              "[compact] archive write failed (%s/%s) - "
                              "compaction ABORTED, history intact\n",
@@ -726,7 +746,22 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
             if (auto pos = lastCompactNote_.find(pending); pos != std::string::npos)
                 lastCompactNote_.replace(pos, pending.size(), done);
         }
-        lastCompactUiPending_ = ctxEconomyUiLine(code, cr.dropped, cr.kept);
+        lastCompactUiPending_ = ctxEconomyUiLine(code, cr.dropped, cr.kept, (long long)cr.tokensBefore, (long long)cr.tokensAfter);
+        // D1.1: archive-off runs still leave a structured record.
+        if (!archiveWritten && !sessionId.empty()) {
+            std::error_code recEc;
+            const auto recDir = std::filesystem::path(".cortex") / "compact" / sessionId;
+            std::filesystem::create_directories(recDir, recEc);
+            if (!recEc) {
+                std::ofstream rec(recDir / "records.jsonl", std::ios::binary | std::ios::app);
+                if (rec) {
+                    rec << recordJson("") << "\n";
+                    rec.flush();
+                    if (!rec)
+                        std::fprintf(stderr, "[compact] record write failed (%s) - telemetry only\n", recDir.string().c_str());
+                }
+            }
+        }
         lastCompactArchive_ = cr.archiveBody;
         any = true;
     };
