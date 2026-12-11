@@ -451,9 +451,9 @@ compaction:
     CHECK(cfg.compaction.profile == "balanced", "profile");
     CHECK(cfg.compaction.triggerContextTokens == 60000, "60k tokens parse");
     CHECK(cfg.compaction.triggerTurns == 15, "trigger turns");
-    CHECK(cfg.compaction.tags.count("thought"), "thought policy");
-    CHECK(cfg.compaction.tags["thought"].keep == "none", "thought none");
-    CHECK(cfg.compaction.tags["result"].keepLast == 20, "override keep_last");
+    CHECK(cfg.compaction.filter.tags.count("thought"), "thought policy");
+    CHECK(cfg.compaction.filter.tags["thought"].keep == "none", "thought none");
+    CHECK(cfg.compaction.filter.tags["result"].keepLast == 20, "override keep_last");
     CHECK(cfg.compaction.archiveEnabled, "archive on");
 
     // Engine: strip thoughts + tail
@@ -548,10 +548,10 @@ runtime:
     CHECK(cfg.trim.tailCap == 800, "trim.tail.cap");
     CHECK(cfg.effectiveHistoryCap() == 800, "effectiveHistoryCap from trim.tail");
     CHECK(cfg.effectiveTailEveryTurns() == 8, "effectiveTailEveryTurns");
-    CHECK(cfg.trim.tags.count("thought") && cfg.trim.tags["thought"].keep == "none",
+    CHECK(cfg.trim.filter.tags.count("thought") && cfg.trim.filter.tags["thought"].keep == "none",
           "trim thought drop");
     CHECK(!cfg.compaction.enabled, "compaction stays off");
-    CompactionConfig tc = cfg.trim.asCompaction();
+    CompactionConfig tc = compactionConfigFromTrim(cfg.trim);
     CHECK(tc.outputMode == "summarize_rules", "trim never LLM");
     CHECK(!tc.archiveEnabled, "trim no archive");
     PASS();

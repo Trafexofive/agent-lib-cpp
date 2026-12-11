@@ -167,29 +167,40 @@ class ManifestLoader {
             return p;
         };
 
-        auto* policy = ManifestYaml::find(compactNode, "policy");
+        // B1.2: canonical key is filter:; legacy policy: is translated
+        // verbatim into FilterPolicy with a deprecation notice.
+        auto* policy = ManifestYaml::find(compactNode, "filter");
+        bool legacyPolicy = false;
+        if (!policy) {
+            policy = ManifestYaml::find(compactNode, "policy");
+            legacyPolicy = policy != nullptr;
+        }
         if (policy) {
+            if (legacyPolicy)
+                std::cerr << "[manifest] compaction: legacy policy: block "
+                             "translated to filter: (rename the key)\n";
+
             auto* def = ManifestYaml::find(*policy, "default");
             if (def)
-                out.defaultPolicy = parseTagPol(*def);
+                out.filter.defaultPolicy = parseTagPol(*def);
             auto* tags = ManifestYaml::find(*policy, "tags");
             if (tags) {
                 for (const auto& t : tags->children) {
                     if (t.key.empty())
                         continue;
                     if (!t.children.empty() || !t.value.empty()) {
-                        CompactionTagPolicy p = out.defaultPolicy;
+                        CompactionTagPolicy p = out.filter.defaultPolicy;
                         if (!t.children.empty())
                             p = parseTagPol(t);
                         else if (!t.value.empty())
                             p.keep = t.value;
-                        out.tags[t.key] = p;
+                        out.filter.tags[t.key] = p;
                     }
                 }
             }
             auto nd = ManifestYaml::getList(*policy, "never_drop");
             if (!nd.empty())
-                out.neverDrop = nd;
+                out.filter.neverDrop = nd;
         }
 
         auto* overrides = ManifestYaml::find(compactNode, "overrides");
@@ -208,14 +219,14 @@ class ManifestLoader {
                 out.cooldownMinTurns = base.cooldownMinTurns;
             if (base.cooldownMinSeconds > 0)
                 out.cooldownMinSeconds = base.cooldownMinSeconds;
-            if (!base.tags.empty()) {
-                for (const auto& kv : base.tags)
-                    out.tags[kv.first] = kv.second;
+            if (!base.filter.tags.empty()) {
+                for (const auto& kv : base.filter.tags)
+                    out.filter.tags[kv.first] = kv.second;
             }
-            if (!base.neverDrop.empty())
-                out.neverDrop = base.neverDrop;
-            if (!base.defaultPolicy.keep.empty())
-                out.defaultPolicy = base.defaultPolicy;
+            if (!base.filter.neverDrop.empty())
+                out.filter.neverDrop = base.filter.neverDrop;
+            if (!base.filter.defaultPolicy.keep.empty())
+                out.filter.defaultPolicy = base.filter.defaultPolicy;
             if (!base.outputMode.empty() && base.outputMode != "summarize_rules")
                 out.outputMode = base.outputMode;
             if (base.archiveEnabled)
@@ -224,7 +235,7 @@ class ManifestLoader {
                 out.archiveSink = base.archiveSink;
             if (!base.archiveFormat.empty())
                 out.archiveFormat = base.archiveFormat;
-        } else if (out.enabled && out.tags.empty()) {
+        } else if (out.enabled && out.filter.tags.empty()) {
             out.profile = "balanced";
             compaction::applyProfile(out);
         }
@@ -240,12 +251,12 @@ class ManifestLoader {
                         p = parseTagPol(t);
                     else if (!t.value.empty())
                         p.keep = t.value;
-                    out.tags[t.key] = p;
+                    out.filter.tags[t.key] = p;
                 }
             }
             auto ond = ManifestYaml::getList(*overrides, "never_drop");
             if (!ond.empty())
-                out.neverDrop = ond;
+                out.filter.neverDrop = ond;
         }
 
         auto* output = ManifestYaml::find(compactNode, "output");
@@ -298,15 +309,15 @@ class ManifestLoader {
                 std::cerr << "[manifest] compaction: " << e
                           << " - entry ignored\n";
             }
-            for (auto it = out.tags.begin(); it != out.tags.end();) {
+            for (auto it = out.filter.tags.begin(); it != out.filter.tags.end();) {
                 if (!compaction::isKnownTagKey(it->first) ||
                     !compaction::isKnownKeepValue(it->second.keep))
-                    it = out.tags.erase(it);
+                    it = out.filter.tags.erase(it);
                 else
                     ++it;
             }
-            if (!compaction::isKnownKeepValue(out.defaultPolicy.keep))
-                out.defaultPolicy = CompactionTagPolicy{};
+            if (!compaction::isKnownKeepValue(out.filter.defaultPolicy.keep))
+                out.filter.defaultPolicy = CompactionTagPolicy{};
         }
     }
 
@@ -351,7 +362,7 @@ class ManifestLoader {
             parseCompactionBlock(n, tmp);
             tmp.outputMode = "summarize_rules";
             tmp.archiveEnabled = false;
-            if (tmp.profile.empty() && tmp.tags.empty()) {
+            if (tmp.profile.empty() && tmp.filter.tags.empty()) {
                 tmp.profile = "trim";
                 compaction::applyProfile(tmp);
             }
@@ -361,9 +372,9 @@ class ManifestLoader {
             out.modelContextTokens = tmp.modelContextTokens;
             out.cooldownMinTurns = tmp.cooldownMinTurns;
             out.cooldownMinSeconds = tmp.cooldownMinSeconds;
-            out.defaultPolicy = tmp.defaultPolicy;
-            out.tags = tmp.tags;
-            out.neverDrop = tmp.neverDrop;
+            out.filter.defaultPolicy = tmp.filter.defaultPolicy;
+            out.filter.tags = tmp.filter.tags;
+            out.filter.neverDrop = tmp.filter.neverDrop;
         }
     }
 
@@ -781,9 +792,7 @@ class ManifestLoader {
                 cfg.trim.triggerTurns = cfg.compaction.triggerTurns;
                 cfg.trim.modelContextTokens = cfg.compaction.modelContextTokens;
                 cfg.trim.cooldownMinTurns = cfg.compaction.cooldownMinTurns;
-                cfg.trim.tags = cfg.compaction.tags;
-                cfg.trim.defaultPolicy = cfg.compaction.defaultPolicy;
-                cfg.trim.neverDrop = cfg.compaction.neverDrop;
+                cfg.trim.filter = cfg.compaction.filter;
                 cfg.compaction.enabled = false;
             }
         }

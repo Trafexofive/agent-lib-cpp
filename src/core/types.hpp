@@ -166,6 +166,14 @@ struct CompactionTagPolicy {
 
 // Hybrid compaction config — best of minimal / recommended / profile sugar.
 // Absent or enabled=false → off (only history_cap applies).
+// B1: the shared filter surface — used verbatim by compaction and trim.
+// (Neither engine copies or drops fields; there is no adapter.)
+struct FilterPolicy {
+    CompactionTagPolicy defaultPolicy;
+    std::map<std::string, CompactionTagPolicy> tags;  // user,parent,thought,action,result,response,agent,system,other
+    std::vector<std::string> neverDrop;  // additive user list (A3.4)
+};
+
 struct CompactionConfig {
     bool configured = false;  // compaction:/compacting: block present
     bool enabled = false;
@@ -182,9 +190,7 @@ struct CompactionConfig {
     int cooldownMinTurns = 2;
     int cooldownMinSeconds = 0;  // reserved; wall-clock optional later
 
-    CompactionTagPolicy defaultPolicy;
-    std::map<std::string, CompactionTagPolicy> tags;  // user,parent,thought,action,result,response,agent,system
-    std::vector<std::string> neverDrop;  // pin, open_ask, ...
+    FilterPolicy filter;
 
     // drop | summarize_rules | summarize_llm (llm = phase 2, treated as rules for now)
     std::string outputMode = "summarize_rules";
@@ -218,29 +224,29 @@ struct TrimConfig {
     int cooldownMinTurns = 8;  // never per user-turn; prefix-cache
     int cooldownMinSeconds = 0;
 
-    CompactionTagPolicy defaultPolicy;
-    std::map<std::string, CompactionTagPolicy> tags;
-    std::vector<std::string> neverDrop;
-
-    CompactionConfig asCompaction() const {
-        CompactionConfig c;
-        c.configured = configured;
-        c.enabled = filterEnabled;
-        c.profile = "trim";
-        c.triggerContextTokens = triggerContextTokens;
-        c.triggerContextPct = triggerContextPct;
-        c.triggerTurns = triggerTurns;
-        c.modelContextTokens = modelContextTokens;
-        c.cooldownMinTurns = cooldownMinTurns;
-        c.cooldownMinSeconds = cooldownMinSeconds;
-        c.defaultPolicy = defaultPolicy;
-        c.tags = tags;
-        c.neverDrop = neverDrop;
-        c.outputMode = "summarize_rules";
-        c.archiveEnabled = false;
-        return c;
-    }
+    FilterPolicy filter;  // verbatim; no adapter (B1.3)
 };
+
+// B1.3: trim runs through the same engine via an EXPLICIT CompactionConfig
+// built from TrimConfig — FilterPolicy copied verbatim, triggers copied,
+// output forced to rules/no-archive by trim semantics (documented, not a
+// field-dropping adapter: every filter field survives).
+inline CompactionConfig compactionConfigFromTrim(const TrimConfig& t) {
+    CompactionConfig c;
+    c.configured = t.configured;
+    c.enabled = t.filterEnabled;
+    c.profile = "trim";
+    c.triggerContextTokens = t.triggerContextTokens;
+    c.triggerContextPct = t.triggerContextPct;
+    c.triggerTurns = t.triggerTurns;
+    c.modelContextTokens = t.modelContextTokens;
+    c.cooldownMinTurns = t.cooldownMinTurns;
+    c.cooldownMinSeconds = t.cooldownMinSeconds;
+    c.filter = t.filter;
+    c.outputMode = "summarize_rules";
+    c.archiveEnabled = false;
+    return c;
+}
 
 struct AgentConfig {
     std::string name;

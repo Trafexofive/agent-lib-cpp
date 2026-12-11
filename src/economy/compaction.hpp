@@ -26,10 +26,10 @@ namespace mk3 {
 namespace compaction {
 
 inline CompactionTagPolicy tagOrDefault(const CompactionConfig& cfg, const std::string& name) {
-    auto it = cfg.tags.find(name);
-    if (it != cfg.tags.end())
+    auto it = cfg.filter.tags.find(name);
+    if (it != cfg.filter.tags.end())
         return it->second;
-    return cfg.defaultPolicy;
+    return cfg.filter.defaultPolicy;
 }
 
 // Shared profile baseline per tag key — single source for applyProfile and
@@ -76,8 +76,8 @@ inline std::vector<std::string> validateCompactionConfig(
             errs.push_back("tag '" + where + "' has unknown keep='" + pol.keep +
                            "' (want all|tail|none)");
     };
-    checkPol("default", cfg.defaultPolicy);
-    for (const auto& [key, pol] : cfg.tags) {
+    checkPol("default", cfg.filter.defaultPolicy);
+    for (const auto& [key, pol] : cfg.filter.tags) {
         if (!isKnownTagKey(key))
             errs.push_back("unknown compaction tag '" + key + "'");
         else
@@ -95,14 +95,14 @@ inline void applyProfile(CompactionConfig& cfg) {
         return;
 
     // Shared baseline
-    cfg.defaultPolicy.keep = "tail";
-    cfg.defaultPolicy.keepLast = 6;
-    cfg.defaultPolicy.truncateChars = 2000;
+    cfg.filter.defaultPolicy.keep = "tail";
+    cfg.filter.defaultPolicy.keepLast = 6;
+    cfg.filter.defaultPolicy.truncateChars = 2000;
     for (const char* key : {"user", "parent", "thought", "action", "result",
                           "response", "agent", "system"})
-        cfg.tags[key] = baselinePolicyForKey(key);
-    if (cfg.neverDrop.empty())
-        cfg.neverDrop = {"pin", "open_ask"};
+        cfg.filter.tags[key] = baselinePolicyForKey(key);
+    if (cfg.filter.neverDrop.empty())
+        cfg.filter.neverDrop = {"pin", "open_ask"};
     if (cfg.outputMode.empty())
         cfg.outputMode = "summarize_rules";
 
@@ -112,34 +112,34 @@ inline void applyProfile(CompactionConfig& cfg) {
             cfg.triggerContextPct = 0.80;
         if (cfg.triggerContextTokens <= 0)
             cfg.triggerContextTokens = 72000;
-        cfg.tags["thought"] = CompactionTagPolicy{"none", 0, 0, true};
-        cfg.tags["action"] = CompactionTagPolicy{"tail", 8, 800, true};
-        cfg.tags["result"] = CompactionTagPolicy{"tail", 8, 600, true};
-        cfg.tags["response"] = CompactionTagPolicy{"tail", 3, 2400, true};
-        cfg.tags["agent"] = CompactionTagPolicy{"tail", 8, 2000, true};
-        cfg.tags["system"] = CompactionTagPolicy{"tail", 8, 800, true};
+        cfg.filter.tags["thought"] = CompactionTagPolicy{"none", 0, 0, true};
+        cfg.filter.tags["action"] = CompactionTagPolicy{"tail", 8, 800, true};
+        cfg.filter.tags["result"] = CompactionTagPolicy{"tail", 8, 600, true};
+        cfg.filter.tags["response"] = CompactionTagPolicy{"tail", 3, 2400, true};
+        cfg.filter.tags["agent"] = CompactionTagPolicy{"tail", 8, 2000, true};
+        cfg.filter.tags["system"] = CompactionTagPolicy{"tail", 8, 800, true};
         cfg.archiveEnabled = false;
         cfg.outputMode = "summarize_rules";
     } else if (p == "light") {
         if (cfg.triggerContextPct <= 0)
             cfg.triggerContextPct = 0.85;
-        cfg.tags["thought"] = CompactionTagPolicy{"tail", 2, 800, true};
-        cfg.tags["result"].keepLast = 24;
-        cfg.tags["agent"].keepLast = 24;
-        cfg.tags["system"].keepLast = 24;
+        cfg.filter.tags["thought"] = CompactionTagPolicy{"tail", 2, 800, true};
+        cfg.filter.tags["result"].keepLast = 24;
+        cfg.filter.tags["agent"].keepLast = 24;
+        cfg.filter.tags["system"].keepLast = 24;
         cfg.archiveEnabled = false;
     } else if (p == "aggressive") {
         if (cfg.triggerContextPct <= 0)
             cfg.triggerContextPct = 0.50;
         if (cfg.triggerContextTokens <= 0)
             cfg.triggerContextTokens = 40000;
-        cfg.defaultPolicy.keepLast = 4;
-        cfg.tags["thought"] = CompactionTagPolicy{"none", 0, 0, true};
-        cfg.tags["action"] = CompactionTagPolicy{"tail", 6, 600, true};
-        cfg.tags["result"] = CompactionTagPolicy{"tail", 6, 600, true};
-        cfg.tags["response"] = CompactionTagPolicy{"tail", 2, 2000, true};
-        cfg.tags["agent"] = CompactionTagPolicy{"tail", 6, 2000, true};
-        cfg.tags["system"] = CompactionTagPolicy{"tail", 6, 600, true};
+        cfg.filter.defaultPolicy.keepLast = 4;
+        cfg.filter.tags["thought"] = CompactionTagPolicy{"none", 0, 0, true};
+        cfg.filter.tags["action"] = CompactionTagPolicy{"tail", 6, 600, true};
+        cfg.filter.tags["result"] = CompactionTagPolicy{"tail", 6, 600, true};
+        cfg.filter.tags["response"] = CompactionTagPolicy{"tail", 2, 2000, true};
+        cfg.filter.tags["agent"] = CompactionTagPolicy{"tail", 6, 2000, true};
+        cfg.filter.tags["system"] = CompactionTagPolicy{"tail", 6, 600, true};
         cfg.archiveEnabled = false;
     } else if (p == "archive_first") {
         if (cfg.triggerContextPct <= 0)
@@ -240,7 +240,7 @@ inline std::string kindName(LineKind k) {
 }
 
 // A1.3: explicit LineKind -> policy-key table. ONLY Other may fall through
-// to cfg.defaultPolicy; the four classified kinds resolve to their named
+// to cfg.filter.defaultPolicy; the four classified kinds resolve to their named
 // tag or the shared baseline — never silently to defaultPolicy. (Thought /
 // action / result / response are pseudo-tags handled by finer-tag code.)
 struct KindPolicyEntry {
@@ -259,12 +259,12 @@ inline constexpr KindPolicyEntry kKindPolicyTable[] = {
 inline CompactionTagPolicy policyForKind(const CompactionConfig& cfg, LineKind kind) {
     for (const auto& e : kKindPolicyTable) {
         if (e.kind != kind) continue;
-        auto it = cfg.tags.find(e.key);
-        if (it != cfg.tags.end()) return it->second;
-        if (e.mayUseDefault) return cfg.defaultPolicy;
+        auto it = cfg.filter.tags.find(e.key);
+        if (it != cfg.filter.tags.end()) return it->second;
+        if (e.mayUseDefault) return cfg.filter.defaultPolicy;
         return baselinePolicyForKey(e.key);
     }
-    return cfg.defaultPolicy;  // unreachable: table covers every LineKind
+    return cfg.filter.defaultPolicy;  // unreachable: table covers every LineKind
 }
 
 inline bool isNeverDropLine(const std::string& h, const std::vector<std::string>& neverDrop) {
@@ -461,8 +461,8 @@ inline std::string transformLine(const std::string& h, const CompactionConfig& c
     auto pol = policyForKind(cfg, lk);
     // Prefer finer tags when content looks like result
     if (lk == LineKind::System) {
-        auto rp = cfg.tags.find("result");
-        if (rp != cfg.tags.end())
+        auto rp = cfg.filter.tags.find("result");
+        if (rp != cfg.filter.tags.end())
             pol = rp->second;
     }
 
@@ -583,7 +583,7 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     std::map<std::string, std::vector<size_t>> byKind;
     std::vector<bool> protect(history.size(), false);
     for (size_t i = 0; i < history.size(); ++i) {
-        if (isNeverDropLine(history[i], cfg.neverDrop))
+        if (isNeverDropLine(history[i], cfg.filter.neverDrop))
             protect[i] = true;
         // An error result is the only record of why something failed. Dropping
         // it leaves the model free to invent a cause. Never dropped; it may
@@ -651,14 +651,14 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     // asking result:{keep: all} must protect them. Before this, that policy was
     // read only by transformLine (truncation) and silently ignored for dropping.
     {
-        auto it = cfg.tags.find("result");
-        if (it != cfg.tags.end() && it->second.keep == "all") {
+        auto it = cfg.filter.tags.find("result");
+        if (it != cfg.filter.tags.end() && it->second.keep == "all") {
             auto sys = byKind.find("system");
             if (sys != byKind.end())
                 for (size_t i : sys->second) keep[i] = true;
         }
-        auto rt = cfg.tags.find("response");
-        if (rt != cfg.tags.end() && rt->second.keep == "all") {
+        auto rt = cfg.filter.tags.find("response");
+        if (rt != cfg.filter.tags.end() && rt->second.keep == "all") {
             auto ag = byKind.find("agent");
             if (ag != byKind.end())
                 for (size_t i : ag->second) keep[i] = true;

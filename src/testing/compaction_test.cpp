@@ -40,12 +40,12 @@ static CompactionConfig aggressiveConfig() {
     c.configured = true;
     c.enabled = true;
     c.profile = "aggressive";
-    c.defaultPolicy.keep = "tail";
-    c.defaultPolicy.keepLast = 1;
-    c.defaultPolicy.truncateChars = 120;
+    c.filter.defaultPolicy.keep = "tail";
+    c.filter.defaultPolicy.keepLast = 1;
+    c.filter.defaultPolicy.truncateChars = 120;
     // A1.3: classified kinds resolve via their named tag (or baseline),
     // never via defaultPolicy — set the agent tag explicitly here.
-    c.tags["agent"] = CompactionTagPolicy{"tail", 1, 120, true};
+    c.filter.tags["agent"] = CompactionTagPolicy{"tail", 1, 120, true};
     c.outputMode = "summarize_rules";
     return c;
 }
@@ -62,10 +62,10 @@ int main() {
             hist.push_back("Agent: filler line " + std::to_string(i));
 
         auto cfg = aggressiveConfig();
-        cfg.tags["user"].keep = "none";
-        cfg.tags["parent"].keep = "none";
-        cfg.tags["user"].truncateChars = 40;
-        cfg.tags["parent"].truncateChars = 40;
+        cfg.filter.tags["user"].keep = "none";
+        cfg.filter.tags["parent"].keep = "none";
+        cfg.filter.tags["user"].truncateChars = 40;
+        cfg.filter.tags["parent"].truncateChars = 40;
 
         auto r = compaction::compactHistory(hist, cfg);
         bool userIntact = false, parentIntact = false;
@@ -89,7 +89,7 @@ int main() {
             hist.push_back("Agent: noise " + std::to_string(i));
 
         auto cfg = aggressiveConfig();
-        cfg.tags["system"].keep = "none";
+        cfg.filter.tags["system"].keep = "none";
         auto r = compaction::compactHistory(hist, cfg);
         bool kept = false;
         for (const auto& l : r.lines)
@@ -107,8 +107,8 @@ int main() {
             hist.push_back("Agent: noise " + std::to_string(i));
 
         auto cfg = aggressiveConfig();
-        cfg.tags["system"].keep = "none";
-        cfg.tags["result"].keep = "all";
+        cfg.filter.tags["system"].keep = "none";
+        cfg.filter.tags["result"].keep = "all";
         auto r = compaction::compactHistory(hist, cfg);
         bool kept = false;
         for (const auto& l : r.lines)
@@ -159,8 +159,8 @@ int main() {
             hist.push_back("Agent: noise " + std::to_string(i));
 
         auto cfg = aggressiveConfig();
-        cfg.tags["system"].keep = "tail";
-        cfg.tags["system"].keepLast = 1;
+        cfg.filter.tags["system"].keep = "tail";
+        cfg.filter.tags["system"].keepLast = 1;
         // A3: unarchived Source lines never drop — enable the archive so
         // tail-drop is truthful and pairing rescue is what keeps the pair.
         cfg.archiveEnabled = true;
@@ -185,8 +185,8 @@ int main() {
         for (int i = 0; i < 8; ++i)
             hist.push_back("System: result tool=cat id=#9 " + std::string(900, 'z'));
         auto cfg = aggressiveConfig();
-        cfg.tags["system"].keep = "all";
-        cfg.tags["system"].truncateChars = 120;
+        cfg.filter.tags["system"].keep = "all";
+        cfg.filter.tags["system"].truncateChars = 120;
 
         auto once = compaction::compactHistory(hist, cfg);
         auto twice = compaction::compactHistory(once.lines, cfg);
@@ -201,7 +201,7 @@ int main() {
         for (int i = 0; i < 6; ++i)
             hist.push_back("Agent: " + std::string(400, 'm'));
         auto cfg = aggressiveConfig();
-        cfg.tags["agent"].keepLast = 1;  // explicit tag (A1.3: no default fallthrough)
+        cfg.filter.tags["agent"].keepLast = 1;  // explicit tag (A1.3: no default fallthrough)
         auto r = compaction::compactHistory(hist, cfg);
         check(r.bytesBefore > r.bytesAfter, "bytes measured and decreased",
               std::to_string(r.bytesBefore) + " -> " + std::to_string(r.bytesAfter));
@@ -217,7 +217,7 @@ int main() {
             hist.push_back("Agent: line " + std::to_string(i));
         CompactionConfig cfg;
         cfg.configured = true; cfg.enabled = true;
-        cfg.defaultPolicy.keep = "tail"; cfg.defaultPolicy.keepLast = 1;
+        cfg.filter.defaultPolicy.keep = "tail"; cfg.filter.defaultPolicy.keepLast = 1;
         cfg.outputMode = "summarize_rules";
         auto r = compaction::compactHistory(hist, cfg);
         check(r.lines.size() == 12, "A1.3 missing agent tag -> baseline tail 12",
@@ -231,7 +231,7 @@ int main() {
               std::to_string(r2.lines.size()));
         // Explicit tail keepLast=0 keeps none (no inheritance).
         CompactionConfig cfg3 = cfg;
-        cfg3.tags["other"] = CompactionTagPolicy{"tail", 0, 0, true};
+        cfg3.filter.tags["other"] = CompactionTagPolicy{"tail", 0, 0, true};
         auto r3 = compaction::compactHistory(hist2, cfg3);
         check(r3.lines.empty(), "A1.3 explicit tail keepLast=0 keeps none");
     }
@@ -240,8 +240,8 @@ int main() {
     {
         CompactionConfig bad;
         bad.profile = "turbo";
-        bad.tags["bogus"] = CompactionTagPolicy{"tail", 4, 0, true};
-        bad.tags["agent"] = CompactionTagPolicy{"shred", 4, 0, true};
+        bad.filter.tags["bogus"] = CompactionTagPolicy{"tail", 4, 0, true};
+        bad.filter.tags["agent"] = CompactionTagPolicy{"shred", 4, 0, true};
         auto errs = compaction::validateCompactionConfig(bad);
         std::string joined;
         for (auto& e : errs) joined += e + ";";
@@ -251,7 +251,7 @@ int main() {
         check(contains(joined, "unknown keep"), "A1.4 bad keep named");
         CompactionConfig good;
         good.profile = "balanced";
-        good.tags["agent"] = CompactionTagPolicy{"tail", 4, 0, true};
+        good.filter.tags["agent"] = CompactionTagPolicy{"tail", 4, 0, true};
         check(compaction::validateCompactionConfig(good).empty(),
               "A1.4 valid config clean");
         // Loader: bogus tag dropped + error recorded (temp manifest).
@@ -277,10 +277,10 @@ int main() {
         check(!loaded.compaction.validationErrors.empty(),
               "A1.4 loader records validation errors",
               std::to_string(loaded.compaction.validationErrors.size()));
-        check(loaded.compaction.tags.count("bogus") == 0,
+        check(loaded.compaction.filter.tags.count("bogus") == 0,
               "A1.4 loader drops unknown tag");
-        check(loaded.compaction.tags.count("agent") == 0 ||
-                  loaded.compaction.tags["agent"].keep != "shred",
+        check(loaded.compaction.filter.tags.count("agent") == 0 ||
+                  loaded.compaction.filter.tags["agent"].keep != "shred",
               "A1.4 loader drops bad-keep tag");
         fs::remove_all(dir, ec);
     }
@@ -373,9 +373,9 @@ int main() {
         cfg.configured = true; cfg.enabled = true;
         cfg.profile = "balanced";
         compaction::applyProfile(cfg);
-        cfg.tags["system"].truncateChars = 120;
-        cfg.tags["result"].truncateChars = 120;  // System lines take finer result tag
-        cfg.tags["system"].keepLast = 50;
+        cfg.filter.tags["system"].truncateChars = 120;
+        cfg.filter.tags["result"].truncateChars = 120;  // System lines take finer result tag
+        cfg.filter.tags["system"].keepLast = 50;
         auto r = compaction::compactHistory(hist, cfg);
         int byteMarkers = 0, pairedMarkers = 0;
         bool resultPaired = false;
@@ -489,8 +489,8 @@ int main() {
         cfg.profile = "balanced";
         compaction::applyProfile(cfg);
         cfg.outputMode = "summarize_llm";
-        cfg.tags["agent"].keepLast = 2;
-        cfg.tags["system"].keepLast = 2;
+        cfg.filter.tags["agent"].keepLast = 2;
+        cfg.filter.tags["system"].keepLast = 2;
         auto r = compaction::compactHistory(hist, cfg);
         check(r.summaryPending, "C3.1 slice pending after narrative drops");
         check(contains(r.summarySlice, "narrative-0"), "C3.1 slice carries dropped narrative");
@@ -589,9 +589,9 @@ int main() {
             cfg.profile = profiles[below(5)];
             compaction::applyProfile(cfg);
             // Random tag overrides
-            if (below(3) == 0) cfg.tags["result"].keepLast = below(6);
-            if (below(3) == 0) cfg.tags["agent"].truncateChars = below(200);
-            if (below(4) == 0) cfg.tags["system"].keep = (below(2) ? "all" : "tail");
+            if (below(3) == 0) cfg.filter.tags["result"].keepLast = below(6);
+            if (below(3) == 0) cfg.filter.tags["agent"].truncateChars = below(200);
+            if (below(4) == 0) cfg.filter.tags["system"].keep = (below(2) ? "all" : "tail");
 
             auto r = compaction::compactHistory(hist, cfg);
             auto r2 = compaction::compactHistory(hist, cfg);

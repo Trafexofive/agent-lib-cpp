@@ -731,7 +731,7 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
         any = true;
     };
     if (config_.trim.filterEnabled && config_.trim.enabled)
-        run(config_.trim.asCompaction(), "TRIM");
+        run(compactionConfigFromTrim(config_.trim), "TRIM");
     if (config_.compaction.enabled)
         run(config_.compaction, "COMPACT");
     return any;
