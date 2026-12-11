@@ -177,9 +177,9 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
         if (model->dashboard.noticeExpireAtMs > 0) live = true;
         if (model->dashboard.navAnimating()) live = true;
         if (gfx::fieldEnabled()) {
-            // Wallpaper tax: 10 Hz, not 30. Keys still present immediately.
+            // Wallpaper tax: match the 250ms field bucket. Keys still present immediately.
             static uint64_t lastFieldMark = 0;
-            if (t.now_ms - lastFieldMark >= 100) {
+            if (t.now_ms - lastFieldMark >= 250) {
                 lastFieldMark = t.now_ms;
                 live = true;
             }

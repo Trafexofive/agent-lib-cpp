@@ -299,7 +299,7 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
     //   medium (64..95) list full width + a compact detail footer
     //   narrow (<64) one line per session, no columns, no detail
     enum class Tier { Wide, Medium, Narrow };
-    const Tier tier = frame.w >= 96 ? Tier::Wide
+    const Tier tier = frame.w >= 120 ? Tier::Wide
                     : frame.w >= 64 ? Tier::Medium
                                     : Tier::Narrow;
     const bool showColumns = tier != Tier::Narrow;
@@ -368,7 +368,7 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
     std::stable_sort(orphans.begin(), orphans.end(), byLiveRecency);
     for (int oi : orphans) order.push_back(oi);
     // ── Geometry ──────────────────────────────────────────────────────────
-    const int detailW = tier == Tier::Wide ? std::min(38, frame.w / 3) : 0;
+    const int detailW = tier == Tier::Wide ? std::min(34, frame.w / 4) : 0;
     const int listW = frame.w - detailW - (detailW > 0 ? 2 : 0);
     const int footerRow = frame.bottom() - 1;
     const int listBottom = (tier == Tier::Medium) ? frame.bottom() - 4 : footerRow;
@@ -466,8 +466,7 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         const int dh = frame.bottom() - dy0 - 1;
         if (dw >= 20 && dh >= 6) {
             surface.fill({dx, dy0, dw, dh}, " ", theme::panel_bg());
-            surface.hline({dx, dy0}, dw, "\u2500", theme::panel_3());
-            int dy = dy0 + 1;
+            int dy = dy0;
             const bool armedRow = sel->id == dash.armedSessionId && sel->turnCount == 0;
             const bool active = !liveId.empty() && sel->id == liveId;
 
@@ -506,11 +505,11 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
                 if (sid.size() > 14) sid = "\u2026" + sid.substr(sid.size() - 13);
                 field("id", sid, theme::dim());
             }
+            if (sel->isSubagent()) field("parent", suffix(sel->parentId), theme::dim());
             if (sel->hasUiTimeline) field("view", "ui timeline", theme::text());
 
             if (dy < dy0 + dh - 4) {
                 ++dy;
-                surface.hline({dx, dy++}, dw, "\u2500", theme::panel_3());
                 surface.text({dx, dy++}, armedRow ? "ARMED" : (active ? "OPEN" : "ACTIONS"),
                              armedRow ? theme::amber() : theme::violet());
                 if (armedRow) {
@@ -529,7 +528,6 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
     // ── Compact detail (medium): two lines under the list ─────────────────
     if (tier == Tier::Medium && sel) {
         const int py = frame.bottom() - 3;
-        surface.hline({frame.x, py}, frame.w, "\u2500", theme::panel_3());
         std::string l1 = nonempty(sel->title, suffix(sel->id));
         surface.text({frame.x, py + 1}, inkcell::text::truncate(l1, frame.w), theme::bright());
         std::string l2 = nonempty(sel->agentName, "?") + "  \u00b7  " +
@@ -955,6 +953,7 @@ inline void MainScene::drawKindRegistry(inkcell::Surface& surface, inkcell::Rect
     }
 
     if (items.empty()) {
+        surface.fill({frame.x, y, frame.w, std::max(1, frame.bottom() - y)}, " ", theme::panel_bg());
         surface.text({frame.x, y},
                      std::string("No ") + kind + " manifests found.", theme::amber());
         return;

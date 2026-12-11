@@ -138,7 +138,7 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
     // shell documents: "never hijack Tab to highlight the nav pill".)
     // ctrl-j / ctrl-k still move the dock cursor directly.
     // F1 opens the contextual help card (the calendar help card, hub edition).
-    // ? stays bound to Settings, which the nav pill advertises.
+    // ? toggles the same card (operator directive: help on ?, Settings via pill).
     if (event.code == KeyCode::Function && event.function == 1) {
         model_->helpVisible = !model_->helpVisible;
         return true;
@@ -424,9 +424,9 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                 bumpNotice();
                 return true;
             case '?':
-                dash.select(model::DashboardSection::Settings);
-                model_->launchError.clear();
-                bumpNotice();
+                // Help card for the current section (calendar pattern), not
+                // a Settings jump. Settings stays on the pill (ctrl-j/k + enter).
+                model_->helpVisible = !model_->helpVisible;
                 return true;
             case 'b':
             case 'B':  // toggle field on/off (global)

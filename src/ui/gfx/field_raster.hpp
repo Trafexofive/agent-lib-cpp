@@ -238,12 +238,12 @@ inline Shader makeActiveFieldShader() {
     const auto& info = activeField();
     Shader s;
     s.id = std::string("field.") + info.id;
-    s.buckets = 32;
-    s.bucketMs = 50;
+    s.buckets = 12;
+    s.bucketMs = 250;
     FieldFn fn = info.fn;
     s.shade = [fn, idx](int x, int y, const ShaderEnv& env) -> CellPx {
         CellPx px;
-        const float t = env.timeBucket / 32.f * 6.2831853f;
+        const float t = env.timeBucket / 12.f * 6.2831853f;
         const float u = (x + 0.5f) / std::max(1, env.w);
         const float v0 = (y * 2 + 0.5f) / std::max(1, env.h * 2);
         const float v1 = (y * 2 + 1.5f) / std::max(1, env.h * 2);

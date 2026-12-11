@@ -1144,7 +1144,7 @@ inline std::vector<ManifestEntry> discoverManifests(const std::string& manifestD
 // The cache is invalidated explicitly by the UI refresh path, plus a wall
 // clock TTL so external edits still show up.
 inline const std::vector<ManifestEntry>& discoverManifestsCached(
-    const std::string& manifestDirOverride = "", int ttlMs = 1500) {
+    const std::string& manifestDirOverride = "", int ttlMs = 5000) {
     static std::vector<ManifestEntry> cache;
     static std::string cacheDir;
     static int64_t cacheAtMs = 0;

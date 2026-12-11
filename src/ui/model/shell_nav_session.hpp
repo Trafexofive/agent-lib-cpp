@@ -32,6 +32,88 @@ inline std::vector<TimelineRow> rowsFromAgent(Agent* agent) {
                     trimmed.back() == '\r' || trimmed.back() == '\n'))
                 trimmed.pop_back();
             if (trimmed.empty()) continue;
+            // Mid-body harness segment: cut it out, emit a STATUS row.
+            if (auto hp = trimmed.find("<harness"); hp != std::string::npos) {
+                std::string code = "harness";
+                size_t cp = trimmed.find("code=\"", hp);
+                if (cp != std::string::npos) {
+                    size_t cs = cp + 6;
+                    size_t ce = trimmed.find('"', cs);
+                    if (ce != std::string::npos) code = trimmed.substr(cs, ce - cs);
+                }
+                size_t segEnd = trimmed.size();
+                if (auto cl = trimmed.find("</harness>", hp); cl != std::string::npos)
+                    segEnd = cl + 10;
+                std::string note = code;
+                if (code == "PROMOTED") note = "thought-only close accepted (promote)";
+                else if (code == "BARE_TEXT") note = "bare text noted \u2014 recovery steered";
+                else if (code == "THOUGHT_STALL") note = "stalled: two thought-only generations";
+                else if (code == "TOOL_PLAN") note = "tools dictated as text, not executed";
+                else if (code == "FINALIZE_ON_STALL") note = "finalization turn entered";
+                kept.push_back({TimelineKind::Status, code, note, true});
+                std::string cleaned = trimmed.substr(0, hp);
+                if (segEnd < trimmed.size()) {
+                    if (!cleaned.empty()) cleaned += "\n";
+                    cleaned += trimmed.substr(segEnd);
+                }
+                trimmed = cleaned;
+                size_t b2 = trimmed.find_first_not_of(" \t\r\n");
+                trimmed = b2 == std::string::npos ? std::string() : trimmed.substr(b2);
+                while (!trimmed.empty() && (trimmed.back() == ' ' || trimmed.back() == '\t' ||
+                                            trimmed.back() == '\r' || trimmed.back() == '\n'))
+                    trimmed.pop_back();
+                if (trimmed.empty()) continue;
+            }
+            // Raw protocol <action> in Agent bodies (history fallback):
+            // split into text + Action rows like the structured path does.
+            if (trimmed.find("<action") != std::string::npos) {
+                size_t pos = 0;
+                auto pushText = [&](const std::string& seg) {
+                    std::string t = seg;
+                    size_t b = t.find_first_not_of(" \t\r\n");
+                    if (b != std::string::npos) t = t.substr(b);
+                    while (!t.empty() && (t.back() == ' ' || t.back() == '\t' ||
+                                           t.back() == '\r' || t.back() == '\n'))
+                        t.pop_back();
+                    if (t.empty()) return;
+                    TimelineRow tr = row;
+                    tr.kind = TimelineKind::Response;
+                    tr.title = row.title;
+                    tr.body = t;
+                    kept.push_back(std::move(tr));
+                };
+                while (pos < trimmed.size()) {
+                    size_t a = trimmed.find("<action", pos);
+                    if (a == std::string::npos) { pushText(trimmed.substr(pos)); break; }
+                    if (a > pos) pushText(trimmed.substr(pos, a - pos));
+                    size_t gt = trimmed.find('>', a);
+                    if (gt == std::string::npos) break;
+                    std::string tag = trimmed.substr(a, gt - a);
+                    auto attr = [&](const char* key) -> std::string {
+                        std::string pat = std::string(key) + "=\"";
+                        size_t k = tag.find(pat);
+                        if (k == std::string::npos) return "";
+                        size_t vs = k + pat.size();
+                        size_t ve = tag.find('"', vs);
+                        return ve == std::string::npos ? std::string() : tag.substr(vs, ve - vs);
+                    };
+                    size_t close = trimmed.find("</action>", gt);
+                    TimelineRow ar;
+                    ar.kind = TimelineKind::Action;
+                    ar.ok = true;
+                    ar.actionType = attr("type");
+                    ar.actionName = attr("name");
+                    ar.actionId = attr("id");
+                    std::string md = attr("mode");
+                    ar.actionMode = md.empty() ? "sync" : md;
+                    ar.title = ar.actionType + ":" + ar.actionName + " #" + ar.actionId;
+                    if (ar.actionType == "agent") ar.title += "  \u21b3 enter";
+                    ar.body = close != std::string::npos ? trimmed.substr(gt + 1, close - gt - 1) : std::string();
+                    kept.push_back(std::move(ar));
+                    pos = close != std::string::npos ? close + 9 : trimmed.size();
+                }
+                continue;
+            }
             if (trimmed.rfind("<result", 0) == 0) {
                 // History-fallback tool results: <result id="x" ok="true"...>body</result>
                 std::string rid = "?";
