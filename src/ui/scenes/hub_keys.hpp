@@ -444,6 +444,18 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
             case 'D':
                 if (dash.section == model::DashboardSection::Sessions) deleteSelectedSession();
                 return true;
+            case 'u':
+            case 'U':
+                // Sessions: toggle sub-agent session visibility (persisted).
+                if (dash.section == model::DashboardSection::Sessions) {
+                    const std::string keepId = dash.selectedSession() ? dash.selectedSession()->id : std::string();
+                    dash.showSubSessions = !dash.showSubSessions;
+                    dash.pendingSessionCursorId = keepId;
+                    dash.refreshSessions();
+                    dash.flashNotice(dash.showSubSessions ? "sub-agent sessions shown" : "sub-agent sessions hidden");
+                    persistUiPrefs(*model_);
+                }
+                return true;
             case 'e':
             case 'E':
                 // Settings editing is the widget's (Working Directory row).

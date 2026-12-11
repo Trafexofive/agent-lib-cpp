@@ -79,6 +79,7 @@ struct UiPrefState {
     // Keyed by id (ordering is live-first and shifts between launches).
     std::string cursorSessionId;
     std::string sessionFilter;
+    bool showSubSessions = false;
 };
 
 // Expand ~ to $HOME on the given path. Empty / already-absolute / no-~
@@ -289,6 +290,7 @@ inline void loadUiPrefs() {
     shad.uiDevMode = jsonGetBool(body, "ui_dev_mode", false);
     shad.cursorSessionId = jsonGetString(body, "cursor_session_id");
     shad.sessionFilter = jsonGetString(body, "session_filter");
+    shad.showSubSessions = jsonGetBool(body, "show_sub_sessions", false);
     // wf_cams: entries split by 0x1e, fields by 0x1f (control chars never
     // appear in manifest paths). path|zoomX100|x|y|focus.
     {
@@ -362,6 +364,7 @@ inline void applyUiPrefsToModel(Model& model) {
     // refreshSessions() land on it.
     model.dashboard.pendingSessionCursorId = s.cursorSessionId;
     if (!s.sessionFilter.empty()) model.dashboard.searchQuery = s.sessionFilter;
+    model.dashboard.showSubSessions = s.showSubSessions;
 }
 
 template <typename Model>
@@ -392,6 +395,7 @@ inline void captureUiPrefsFromModel(const Model& model) {
             dash.sessionIndex < static_cast<int>(dash.sessions.size()))
             s.cursorSessionId = dash.sessions[static_cast<size_t>(dash.sessionIndex)].id;
         s.sessionFilter = dash.searchQuery;
+        s.showSubSessions = dash.showSubSessions;
     }
 }
 
@@ -434,6 +438,7 @@ inline std::string serializeUiPrefs(const std::string& themeName,
         << "  \"ui_dev_mode\": " << (s.uiDevMode ? "true" : "false") << ",\n"
         << "  \"cursor_session_id\": \"" << s.cursorSessionId << "\",\n"
         << "  \"session_filter\": \"" << s.sessionFilter << "\",\n"
+        << "  \"show_sub_sessions\": " << (s.showSubSessions ? "true" : "false") << ",\n"
         << "  \"wf_cams\": \"";
     for (size_t i = 0; i < s.wfCams.size(); ++i) {
         const auto& c = s.wfCams[i];

@@ -106,6 +106,9 @@ struct DashboardState {
     // page reopens on the row the operator left. Id, not index: the list is
     // re-sorted live-first every launch.
     std::string pendingSessionCursorId;
+    // Sessions page: hide sub-agent sessions by default; toggle with u.
+    // Persisted in ui.json (show_sub_sessions).
+    bool showSubSessions = false;
 
     std::vector<session::SessionManager::SessionInfo> sessions;
     std::vector<catalog::ManifestEntry> manifests;
@@ -454,6 +457,14 @@ struct DashboardState {
                 armed.turnCount = 0;
                 sessions.insert(sessions.begin(), std::move(armed));
             }
+        }
+
+        if (!showSubSessions) {
+            std::vector<session::SessionManager::SessionInfo> roots;
+            roots.reserve(sessions.size());
+            for (auto& s : sessions)
+                if (!s.isSubagent()) roots.push_back(std::move(s));
+            sessions = std::move(roots);
         }
 
         if (!searchQuery.empty()) {

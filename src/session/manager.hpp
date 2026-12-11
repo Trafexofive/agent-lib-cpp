@@ -82,6 +82,11 @@ class SessionManager {
         std::string updated;
         size_t turnCount = 0;
         bool hasUiTimeline = false;
+        // Sub-agent sessions are stored as <parentId>__subagent__<subName>.
+        // parentId/subName stay empty for root sessions.
+        std::string parentId;
+        std::string subName;
+        bool isSubagent() const { return !parentId.empty(); }
     };
     std::vector<SessionInfo> list(bool includeCwdLegacy = true) const;
 

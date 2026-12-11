@@ -313,6 +313,7 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
             else ++onDisk;
         std::string stat = "  " + std::to_string(onDisk) + " on disk";
         if (armed > 0) stat += "  \u00b7  " + std::to_string(armed) + " armed";
+        if (!dash.showSubSessions) stat += "  \u00b7  subs hidden (u)";
         if (!liveId.empty()) stat += liveTurn ? "  \u00b7  1 live" : "  \u00b7  1 open";
         if (dash.searchMode || !dash.searchQuery.empty())
             stat += "  \u00b7  /" + dash.searchQuery;
@@ -329,19 +330,43 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         return;
     }
 
-    // ── Ordering: live first, then most recently touched ──────────────────
-    std::vector<int> order;
-    order.reserve(dash.sessions.size());
-    for (int i = 0; i < static_cast<int>(dash.sessions.size()); ++i) order.push_back(i);
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+    // ── Ordering: live first, then most recently touched; sub-agent
+    //    sessions nest directly under their parent (indented), never
+    //    interleaved by recency. Orphans (parent gone) trail at the end.
+    std::vector<int> roots;
+    std::vector<int> orphans;
+    for (int i = 0; i < static_cast<int>(dash.sessions.size()); ++i) {
+        const auto& s = dash.sessions[static_cast<size_t>(i)];
+        if (!s.isSubagent()) roots.push_back(i);
+    }
+    auto byLiveRecency = [&](int a, int b) {
         const auto& sa = dash.sessions[static_cast<size_t>(a)];
         const auto& sb = dash.sessions[static_cast<size_t>(b)];
         const bool la = !liveId.empty() && sa.id == liveId;
         const bool lb = !liveId.empty() && sb.id == liveId;
         if (la != lb) return la;
         return sa.updated > sb.updated;
-    });
-
+    };
+    std::stable_sort(roots.begin(), roots.end(), byLiveRecency);
+    std::vector<int> order;
+    order.reserve(dash.sessions.size());
+    std::vector<char> placed(dash.sessions.size(), 0);
+    for (int ri : roots) {
+        order.push_back(ri);
+        placed[static_cast<size_t>(ri)] = 1;
+        std::vector<int> kids;
+        for (int i = 0; i < static_cast<int>(dash.sessions.size()); ++i) {
+            const auto& s = dash.sessions[static_cast<size_t>(i)];
+            if (s.isSubagent() && s.parentId == dash.sessions[static_cast<size_t>(ri)].id)
+                kids.push_back(i);
+        }
+        std::stable_sort(kids.begin(), kids.end(), byLiveRecency);
+        for (int ki : kids) { order.push_back(ki); placed[static_cast<size_t>(ki)] = 1; }
+    }
+    for (int i = 0; i < static_cast<int>(dash.sessions.size()); ++i)
+        if (!placed[static_cast<size_t>(i)]) orphans.push_back(i);
+    std::stable_sort(orphans.begin(), orphans.end(), byLiveRecency);
+    for (int oi : orphans) order.push_back(oi);
     // ── Geometry ──────────────────────────────────────────────────────────
     const int detailW = tier == Tier::Wide ? std::min(38, frame.w / 3) : 0;
     const int listW = frame.w - detailW - (detailW > 0 ? 2 : 0);
@@ -397,9 +422,11 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         if (active && liveTurn) { dot = "\u25cf"; dotSt = theme::green(); }
         else if (active) { dot = "\u25c9"; dotSt = theme::cyan(); }
         else if (armedRow) { dot = "\u25cb"; dotSt = theme::amber(); }
-        surface.text({xDot, y}, dot, dotSt.with_bg(rowBg.bg));
+        const int rowXDot = xDot + (s.isSubagent() ? 2 : 0);
+        surface.text({rowXDot, y}, dot, dotSt.with_bg(rowBg.bg));
 
         std::string label = !s.title.empty() ? s.title : suffix(s.id);
+        if (s.isSubagent() && s.title.empty()) label = s.subName;
         auto st = (selected ? theme::bright() : theme::text()).with_bg(rowBg.bg);
         if (active || armedRow) st.bold = true;
 
@@ -408,7 +435,8 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
                          inkcell::text::truncate(nonempty(s.agentName, "?"), agentW), st);
             std::string title = armedRow ? "(new \u00b7 armed)" : label;
             if (active && liveTurn) title += "  \u00b7 live";
-            surface.text({xTitle, y}, inkcell::text::truncate(title, titleW),
+            const int titleX = xTitle + (s.isSubagent() ? 2 : 0);
+            surface.text({titleX, y}, inkcell::text::truncate(title, std::max(4, titleW - (s.isSubagent() ? 2 : 0))),
                          armedRow ? theme::amber().with_bg(rowBg.bg) : st);
             surface.text({xTurns, y}, std::to_string(s.turnCount) + "t",
                          theme::dim().with_bg(rowBg.bg));
@@ -516,7 +544,7 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
     if (footerRow >= frame.y) {
         const char* hints = (tier == Tier::Narrow)
             ? "j/k  \u21b5 resume  n new  / filter"
-            : "j/k move  \u00b7  \u21b5 resume  \u00b7  n new  \u00b7  f fork  \u00b7  d delete  \u00b7  / filter";
+            : "j/k move  \u00b7  \u21b5 resume  \u00b7  n new  \u00b7  f fork  \u00b7  d delete  \u00b7  u subs  \u00b7  / filter";
         surface.text({frame.x, footerRow},
                      inkcell::text::truncate(hints, frame.w), theme::italic_dim());
     }

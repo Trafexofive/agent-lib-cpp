@@ -265,6 +265,10 @@ std::vector<SessionManager::SessionInfo> SessionManager::list(bool includeCwdLeg
                     info.id = e.path().stem().string();
                 if (!seenIds.insert(info.id).second)
                     continue;  // primary store wins over legacy CWD
+                if (auto sm = info.id.find("__subagent__"); sm != std::string::npos) {
+                    info.parentId = info.id.substr(0, sm);
+                    info.subName = info.id.substr(sm + 12);  // "__subagent__" is 12 chars
+                }
                 info.agentName = root.get("agent_name", "").asString();
                 info.model = root.get("model", "").asString();
                 info.updated = root.get("updated", "").asString();
