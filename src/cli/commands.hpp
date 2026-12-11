@@ -404,52 +404,111 @@ static int cmdConfig(CliConfig& cli) {
 static int cmdCompletions(const CliConfig& cli) {
     std::string shell = cli.completionsShell;
 
+    // Flag words from the registry (P8): one source drives tables, help,
+    // and completions. Dedupe longs (manifest/agent alias).
+    auto flagWords = [](uint8_t mask) {
+        std::string out;
+        for (const auto& f : cliFlags()) {
+            if (!(f.scope & mask)) continue;
+            std::string w = std::string("--") + f.longName;
+            if (out.find(w) == std::string::npos) {
+                if (!out.empty()) out += " ";
+                out += w;
+            }
+            if (f.shortOpt) {
+                std::string s = std::string("-") + f.shortOpt;
+                if (out.find(s) == std::string::npos) {
+                    if (!out.empty()) out += " ";
+                    out += s;
+                }
+            }
+        }
+        return out;
+    };
+    const std::string globalW = flagWords(ScopeGlobal);
+    const std::string runW = flagWords(ScopeGlobal | ScopeRun);
+    const std::string serveW = flagWords(ScopeGlobal | ScopeServe);
+    const std::string listW = flagWords(ScopeList | ScopeGlobal);
+    const std::string configW = flagWords(ScopeGlobal | ScopeConfig);
+
     if (shell == "bash") {
-        std::cout << R"(# cortex-mk3 bash completion
-_cortex_mk3() {
-    local cur prev words cword
-    _init_completion || return
-    case $prev in
-        cortex-mk3)
-            COMPREPLY=($(compgen -W "run serve list config completions version help" -- "$cur"))
-            ;;
-        completions)
-            COMPREPLY=($(compgen -W "bash zsh fish" -- "$cur"))
-            ;;
-        help)
-            COMPREPLY=($(compgen -W "run serve list config" -- "$cur"))
-            ;;
-        *)
-            COMPREPLY=()
-            ;;
-    esac
-}
-complete -F _cortex_mk3 cortex-mk3
-)";
+        std::cout << "# cortex-mk3 bash completion (generated from cli_flags.hpp)\n"
+                  << "_cortex_mk3() {\n"
+                  << "    local cur prev words cword\n"
+                  << "    _init_completion || return\n"
+                  << "    case ${words[1]} in\n"
+                  << "        run) COMPREPLY=($(compgen -W \"" << runW << "\" -- \"$cur\")) ;;\n"
+                  << "        serve) COMPREPLY=($(compgen -W \"" << serveW << "\" -- \"$cur\")) ;;\n"
+                  << "        list) COMPREPLY=($(compgen -W \"" << listW << "\" -- \"$cur\")) ;;\n"
+                  << "        config) COMPREPLY=($(compgen -W \"" << configW << "\" -- \"$cur\")) ;;\n"
+                  << "        completions) COMPREPLY=($(compgen -W \"bash zsh fish\" -- \"$cur\")) ;;\n"
+                  << "        help) COMPREPLY=($(compgen -W \"run serve list config\" -- \"$cur\")) ;;\n"
+                  << "        *) COMPREPLY=($(compgen -W \"run serve list config completions version help " << globalW << "\" -- \"$cur\")) ;;\n"
+                  << "    esac\n"
+                  << "}\n"
+                  << "complete -F _cortex_mk3 cortex-mk3\n";
     } else if (shell == "zsh") {
-        std::cout << R"(#compdef cortex-mk3
-_cortex_mk3() {
-    local -a commands
-    commands=(
-        'run:Run agent'
-        'serve:Start HTTP server'
-        'list:List resources'
-        'config:Manage configuration'
-        'completions:Generate shell completions'
-        'version:Show version'
-        'help:Show help'
-    )
-    _describe 'command' commands
-}
-compdef _cortex_mk3 cortex-mk3
-)";
+        std::cout << "#compdef cortex-mk3 (generated from cli_flags.hpp)\n"
+                  << "_cortex_mk3() {\n"
+                  << "    local -a commands\n"
+                  << "    commands=(\n"
+                  << "        'run:Run agent'\n"
+                  << "        'serve:Start HTTP server'\n"
+                  << "        'list:List resources'\n"
+                  << "        'config:Manage configuration'\n"
+                  << "        'completions:Generate shell completions'\n"
+                  << "        'version:Show version'\n"
+                  << "        'help:Show help'\n"
+                  << "    )\n"
+                  << "    _arguments -C '1:command:_describe command commands' \n"
+                  << "        '*:: :->args'\n"
+                  << "    case $state in\n"
+                  << "        args)\n"
+                  << "            case $words[1] in\n";
+        auto zflags = [&](const char* cmd, uint8_t mask) {
+            std::cout << "                " << cmd << ") _arguments";
+            for (const auto& f : cliFlags()) {
+                if (!(f.scope & mask)) continue;
+                std::string desc = f.description;
+                for (auto& ch : desc) if (ch == '\'') ch = ' ';
+                std::cout << " '--" << f.longName << "[" << desc << "]"
+                          << (f.arg == CliArgKind::None ? "" : ":arg:") << "'";
+            }
+            std::cout << " ;;\n";
+        };
+        zflags("run", ScopeGlobal | ScopeRun);
+        zflags("serve", ScopeGlobal | ScopeServe);
+        zflags("list", ScopeList | ScopeGlobal);
+        zflags("config", ScopeGlobal | ScopeConfig);
+        std::cout << "            esac\n"
+                  << "            ;;\n"
+                  << "    esac\n"
+                  << "}\n"
+                  << "compdef _cortex_mk3 cortex-mk3\n";
     } else if (shell == "fish") {
-        std::cout << R"(# cortex-mk3 fish completion
-complete -c cortex-mk3 -f
-complete -c cortex-mk3 -a "run serve list config completions version help"
-complete -c cortex-mk3 -n "__fish_seen_subcommand_from completions" -a "bash zsh fish"
-complete -c cortex-mk3 -n "__fish_seen_subcommand_from help" -a "run serve list config"
-)";
+        std::cout << "# cortex-mk3 fish completion (generated from cli_flags.hpp)\n"
+                  << "complete -c cortex-mk3 -f\n"
+                  << "complete -c cortex-mk3 -a \"run serve list config completions version help\"\n";
+        auto fishFlags = [&](const char* cond, uint8_t mask) {
+            for (const auto& f : cliFlags()) {
+                if (!(f.scope & mask)) continue;
+                std::string desc = f.description;
+                for (auto& ch : desc) if (ch == '"' || ch == '\\') ch = ' ';
+                std::cout << "complete -c cortex-mk3 -l " << f.longName;
+                if (f.shortOpt) std::cout << " -s " << f.shortOpt;
+                if (f.arg != CliArgKind::None) std::cout << " -r";
+                std::cout << " -d \"" << desc << "\"";
+                if (cond[0]) std::cout << " -n \"__fish_seen_subcommand_from " << cond << "\"";
+                std::cout << "\n";
+            }
+        };
+        fishFlags("", ScopeGlobal);
+        fishFlags("run", ScopeRun);
+        fishFlags("serve", ScopeServe);
+        fishFlags("list", ScopeList);
+        fishFlags("config", ScopeConfig);
+        std::cout << "complete -c cortex-mk3 -n \"__fish_seen_subcommand_from completions\" -a \"bash zsh fish\"\n"
+                  << "complete -c cortex-mk3 -n \"__fish_seen_subcommand_from help\" -a \"run serve list config\"\n";
     } else {
         std::cerr << "Unknown shell: " << shell << ". Use bash, zsh, or fish.\n";
         return 1;
