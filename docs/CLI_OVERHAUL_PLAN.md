@@ -143,6 +143,17 @@ Re-verified live against the current tree (2597 LOC in src/cli/):
 - **QA gate**: scripts/qa_snapshots.sh (visual TUI QA, 4 scenarios green
   2026-12-11) is the template for qa_cli.sh assertions.
 
+## Execution log
+
+- 2026-12-11: P0 qa_cli.sh goldens+drift gate; P1 cli_types.hpp;
+  P2 generated provider list in --help. P3+P4: cli_flags.hpp registry
+  (tagged switch applyFlag), LIST scope migrated end-to-end (getopt
+  table, generated printHelpList, main-switch delegation); hand-rolled
+  list parser deleted. Legacy semantics preserved: list --provider[=X],
+  --models <name> next-token consumption, list --help routing.
+- Next: P5 split run.hpp; P6 precedence resolver; P7 generated help for
+  remaining scopes; P8 completions from registry; P9 precedence test.
+
 ## Acceptance criteria
 
 - `./cortex-mk3 --help`, `run --help`, `list --help` all generated from one registry.
