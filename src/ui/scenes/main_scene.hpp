@@ -114,8 +114,9 @@ class MainScene final : public BaseScene {
                              (hideMs > 0 ? idle < hideMs : true));
 
         // App bar: always on when not zen; in zen only while nav is "hot".
-        bool wantBar = !zen || navHot || dash.searchMode || !dash.notice.empty() ||
-                       !model_->launchError.empty();
+        bool wantBar = model_->headerVisible &&
+                       (!zen || navHot || dash.searchMode || !dash.notice.empty() ||
+                       !model_->launchError.empty());
         // Pill: master off → never; zen → only when hot (or never-hide=0 → always).
         bool wantPill = pillMaster;
         if (pillMaster && zen) {
@@ -354,15 +355,23 @@ class MainScene final : public BaseScene {
             dash.notice = "search: " + dash.searchQuery;
             return;
         }
-        if (dash.section == model::DashboardSection::Manifests) {
+        // Section context for the app-bar subline. No keybind advertisements
+        // here (search state lives in the page body); state only.
+        const bool kindPage =
+            dash.section == model::DashboardSection::Tools ||
+            dash.section == model::DashboardSection::Relics ||
+            dash.section == model::DashboardSection::Workflows;
+        if (dash.section == model::DashboardSection::Manifests || kindPage) {
             dash.notice = std::to_string(dash.manifests.size()) + " shown";
             if (!dash.manifestFilter.empty()) dash.notice += " · " + dash.manifestFilter;
             if (!dash.tagFilter.empty()) dash.notice += " · #" + dash.tagFilter;
-            if (!dash.searchQuery.empty()) dash.notice += " · /" + dash.searchQuery;
         } else if (dash.section == model::DashboardSection::Sessions) {
             dash.notice = std::to_string(dash.sessions.size()) + " sessions";
+            dash.notice += dash.showSubSessions ? " · sub-agents nested" : " · sub-agents hidden";
+        } else if (dash.section == model::DashboardSection::Settings) {
+            dash.notice = "ui.json + settings.yml";
         } else {
-            dash.notice.clear();  // Home/Settings — app bar pulse is enough
+            dash.notice.clear();  // Home — app bar pulse is enough
         }
     }
 

@@ -48,7 +48,8 @@ frag_check() { # scenario file — stray fragment lines: only spaces + go/er/pp 
 
 start() { # session-name extra-args...
   tmux kill-session -t qa 2>/dev/null
-  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "$BIN --name qa-$1 ${2:-}"
+  mkdir -p "$OUT/xdg"
+  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg $BIN --name qa-$1 ${2:-}"
   sleep 7
 }
 stop() { tmux kill-session -t qa 2>/dev/null; }
@@ -65,7 +66,8 @@ sc_hub_tour() {
   check_present hub-tour 'launchable|engine' "$OUT/05-manifests-detail.txt" "detail card present on right"
   check hub-tour '╭|╰' "$OUT/05-manifests.txt" "no card outline glyphs"
   keys 1 w; shot 06-workflows; frag_check hub-tour "$OUT/06-workflows.txt"
-  keys 1 C-k; keys 0 C-k; keys 0 C-k; tmux send-keys -t qa Enter; sleep 2; shot 07-settings; frag_check hub-tour "$OUT/07-settings.txt"
+  keys 1 C-p; tmux send-keys -t qa 'Settings'; sleep 1; tmux send-keys -t qa Enter; sleep 2; shot 07-settings; frag_check hub-tour "$OUT/07-settings.txt"
+  check_present hub-tour 'Hub Field' "$OUT/07-settings.txt" "settings page actually opened"
   stop
 }
 
@@ -99,13 +101,33 @@ sc_sessions() {
   stop
 }
 
+sc_header() {
+  start hdr
+  keys 1 s; shot 40-hdr-sessions
+  check_present header 'CORTEX MK3.*Sessions' "$OUT/40-hdr-sessions.txt" "appbar shows section name"
+  check_present header '[0-9]+ sessions' "$OUT/40-hdr-sessions.txt" "right block counts sessions"
+  check_present header 'sub-agents' "$OUT/40-hdr-sessions.txt" "subline states sub-agent nesting"
+  keys 1 a; shot 41-hdr-manifests
+  check_present header 'manifests' "$OUT/41-hdr-manifests.txt" "right block counts manifests"
+  keys 1 C-p; tmux send-keys -t qa 'Settings'; sleep 1; tmux send-keys -t qa Enter; sleep 2
+  tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Header'; sleep 1.2
+  tmux send-keys -t qa Enter; sleep 1; shot 42-settings-probe
+  check_present header 'Header Bar' "$OUT/42-settings-probe.txt" "Header Bar toggle row exists"
+  tmux send-keys -t qa Space; sleep 1.5; shot 43-header-off
+  check header 'CORTEX MK3' "$OUT/43-header-off.txt" "header hidden after toggle"
+  tmux send-keys -t qa Space; sleep 1.5; shot 44-header-on
+  check_present header 'CORTEX MK3' "$OUT/44-header-on.txt" "header restored after second toggle"
+  stop
+}
+
 ran=0
-for sc in ${@:-hub-tour help nested sessions}; do
+for sc in ${@:-hub-tour help nested sessions header}; do
   case "$sc" in
     hub-tour) sc_hub_tour ;;
     help) sc_help ;;
     nested) sc_nested ;;
     sessions) sc_sessions ;;
+    header) sc_header ;;
     *) note "unknown scenario: $sc"; fails=$((fails+1)) ;;
   esac
   ran=$((ran+1))

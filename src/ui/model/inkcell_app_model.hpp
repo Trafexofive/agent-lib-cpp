@@ -102,6 +102,7 @@ struct ShellModel : TimelineStore {
     // Hub chrome prefs (Settings · CHROME).
     // zenMode: pill auto-hides after navPillHideMs of idle nav; reappears on g/s/a/?/dock.
     bool zenMode = false;
+    bool headerVisible = true;  // app-bar master toggle (settings CHROME.header)
     // Master pill switch — false removes the dock (stage uses full bottom padding).
     bool navPillEnabled = true;
     // Auto-hide delay in zen mode (ms). 0 = never auto-hide.

@@ -148,6 +148,9 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
     p.add_bool("CHROME", "chrome.zen", "Zen Mode", m.zenMode)
         .bind(&m.zenMode)
         .desc("Hide the app bar and auto-hide the nav pill");
+    p.add_bool("CHROME", "chrome.header", "Header Bar", m.headerVisible)
+        .bind(&m.headerVisible)
+        .desc("Show the app bar (title + section context) at the top");
     p.add_bool("CHROME", "chrome.nav_pill", "Nav Pill", m.navPillEnabled)
         .bind(&m.navPillEnabled)
         .desc("Floating section dock at the bottom of the hub");

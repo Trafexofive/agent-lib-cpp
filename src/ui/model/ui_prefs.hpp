@@ -47,6 +47,7 @@ struct UiPrefState {
     bool autoFollowLive = true;
     // Hub chrome: zen hides the floating nav pill until nav keys are used.
     bool zenMode = false;
+    bool showHeader = true;
     // Master switch — off removes the pill entirely (stage fills the bottom).
     bool navPillEnabled = true;
     // How long the pill stays visible after nav activity in zen mode (ms).
@@ -278,6 +279,7 @@ inline void loadUiPrefs() {
     shad.chatFieldEnabled = jsonGetBool(body, "chat_field_enabled", false);
     shad.autoFollowLive = jsonGetBool(body, "auto_follow_live", true);
     shad.zenMode = jsonGetBool(body, "zen_mode", false);
+    shad.showHeader = jsonGetBool(body, "show_header", true);
     shad.navPillEnabled = jsonGetBool(body, "nav_pill_enabled", true);
     shad.navPillHideMs = jsonGetInt(body, "nav_pill_hide_ms", 3000);
     // Clamp known carousel values.
@@ -352,6 +354,7 @@ inline void applyUiPrefsToModel(Model& model) {
     model.chatFieldEnabled = s.chatFieldEnabled;
     model.autoFollowLive = s.autoFollowLive;
     model.zenMode = s.zenMode;
+    model.headerVisible = s.showHeader;
     model.navPillEnabled = s.navPillEnabled;
     model.navPillHideMs = s.navPillHideMs;
     model.sessionCwd = s.sessionCwd;
@@ -380,6 +383,7 @@ inline void captureUiPrefsFromModel(const Model& model) {
     s.chatFieldEnabled = model.chatFieldEnabled;
     s.autoFollowLive = model.autoFollowLive;
     s.zenMode = model.zenMode;
+    s.showHeader = model.headerVisible;
     s.navPillEnabled = model.navPillEnabled;
     s.navPillHideMs = model.navPillHideMs;
     s.sessionCwd = model.sessionCwd;
@@ -429,6 +433,7 @@ inline std::string serializeUiPrefs(const std::string& themeName,
         << "  \"chat_field_enabled\": " << (s.chatFieldEnabled ? "true" : "false") << ",\n"
         << "  \"auto_follow_live\": " << (s.autoFollowLive ? "true" : "false") << ",\n"
         << "  \"zen_mode\": " << (s.zenMode ? "true" : "false") << ",\n"
+        << "  \"show_header\": " << (s.showHeader ? "true" : "false") << ",\n"
         << "  \"nav_pill_enabled\": " << (s.navPillEnabled ? "true" : "false") << ",\n"
         << "  \"nav_pill_hide_ms\": " << s.navPillHideMs << ",\n"
         << "  \"session_cwd\": \"" << s.sessionCwd << "\",\n"

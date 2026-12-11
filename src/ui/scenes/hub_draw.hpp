@@ -94,10 +94,40 @@ inline void MainScene::drawAppBar(inkcell::Surface& surface, inkcell::Rect page,
         }
         return std::string(buf);
     };
-    std::string right = agent + "  ·  " + provModel + "  ·  " +
-                        layout::densityName(tier) + fpsTag();
-    if (inkcell::text::display_width(right) > avail) right = agent + "  ·  " + provModel;
-    if (inkcell::text::display_width(right) > avail) right = provModel;
+    // Right block is section-dynamic (header overhaul): identity on Home,
+    // live counts elsewhere. Page features (search keys etc.) stay in the
+    // page body — never dumped into the header.
+    const auto& dash = model_->dashboard;
+    std::string right;
+    switch (dash.section) {
+        case model::DashboardSection::Home:
+            right = agent + "  ·  " + provModel;
+            break;
+        case model::DashboardSection::Sessions: {
+            int armed = 0;
+            for (const auto& s : dash.sessions)
+                if (s.id == dash.armedSessionId && s.turnCount == 0) ++armed;
+            right = std::to_string(dash.sessions.size()) + " sessions";
+            if (armed > 0) right += "  ·  " + std::to_string(armed) + " armed";
+            if (model_->running) right += "  ·  live";
+            break;
+        }
+        case model::DashboardSection::Manifests:
+            right = std::to_string(dash.manifests.size()) + " manifests  ·  " +
+                    (dash.manifestFilter.empty() ? std::string("all")
+                                                 : dash.manifestFilter);
+            break;
+        case model::DashboardSection::Tools:
+        case model::DashboardSection::Relics:
+        case model::DashboardSection::Workflows:
+            right = std::to_string(dash.manifests.size()) + "  ·  " +
+                    dash.manifestFilter;
+            break;
+        case model::DashboardSection::Settings:
+            right = "settings.yml";
+            break;
+    }
+    right += fpsTag();
     if (avail > 0) {
         right = inkcell::text::truncate(right, avail);
         const int rw = inkcell::text::display_width(right);
