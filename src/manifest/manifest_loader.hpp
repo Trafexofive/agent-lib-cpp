@@ -286,6 +286,25 @@ class ManifestLoader {
             if (!cbr.empty())
                 out.childBeforeReturn = promptFlagEnabled(cbr);
         }
+        // A1.4: loud validation — unknown tags/keeps/profiles are dropped
+        // with an error record + stderr line, never silently ignored.
+        {
+            auto errs = compaction::validateCompactionConfig(out);
+            for (const auto& e : errs) {
+                out.validationErrors.push_back(e);
+                std::cerr << "[manifest] compaction: " << e
+                          << " - entry ignored\n";
+            }
+            for (auto it = out.tags.begin(); it != out.tags.end();) {
+                if (!compaction::isKnownTagKey(it->first) ||
+                    !compaction::isKnownKeepValue(it->second.keep))
+                    it = out.tags.erase(it);
+                else
+                    ++it;
+            }
+            if (!compaction::isKnownKeepValue(out.defaultPolicy.keep))
+                out.defaultPolicy = CompactionTagPolicy{};
+        }
     }
 
     static void parseTrimBlock(const ManifestYaml::Node& n, TrimConfig& out, AgentConfig& cfg) {

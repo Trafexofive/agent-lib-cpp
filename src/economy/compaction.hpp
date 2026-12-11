@@ -42,6 +42,47 @@ inline CompactionTagPolicy baselinePolicyForKey(const std::string& key) {
     return CompactionTagPolicy{};
 }
 
+// A1.4: known tag keys + validation. Unknown tags/keeps/profiles are
+// load errors (reported via CompactionConfig::validationErrors and stderr),
+// never silently ignored.
+inline bool isKnownTagKey(const std::string& key) {
+    static const char* kKnown[] = {"user",   "parent", "thought", "action",
+                                   "result", "response", "agent",  "system",
+                                   "other",  nullptr};
+    for (int i = 0; kKnown[i]; ++i)
+        if (key == kKnown[i]) return true;
+    return false;
+}
+
+inline bool isKnownKeepValue(const std::string& keep) {
+    return keep == "all" || keep == "tail" || keep == "none";
+}
+
+inline std::vector<std::string> validateCompactionConfig(
+    const CompactionConfig& cfg) {
+    std::vector<std::string> errs;
+    static const char* kProfiles[] = {"", "none", "trim", "light", "balanced",
+                                      "aggressive", "archive_first", nullptr};
+    bool profOk = false;
+    for (int i = 0; kProfiles[i]; ++i)
+        if (cfg.profile == kProfiles[i]) profOk = true;
+    if (!profOk)
+        errs.push_back("unknown compaction profile '" + cfg.profile + "'");
+    auto checkPol = [&](const std::string& where, const CompactionTagPolicy& pol) {
+        if (!isKnownKeepValue(pol.keep))
+            errs.push_back("tag '" + where + "' has unknown keep='" + pol.keep +
+                           "' (want all|tail|none)");
+    };
+    checkPol("default", cfg.defaultPolicy);
+    for (const auto& [key, pol] : cfg.tags) {
+        if (!isKnownTagKey(key))
+            errs.push_back("unknown compaction tag '" + key + "'");
+        else
+            checkPol(key, pol);
+    }
+    return errs;
+}
+
 // Expand profile → base policy (overrides merge later in loader).
 inline void applyProfile(CompactionConfig& cfg) {
     std::string p = cfg.profile;

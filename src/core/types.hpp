@@ -193,6 +193,7 @@ struct CompactionConfig {
     std::string archiveFormat = "markdown";
 
     bool subagentsInherit = true;
+    std::vector<std::string> validationErrors;  // A1.4: loud load-time problems
     bool childBeforeReturn = true;
 };
 

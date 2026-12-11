@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "src/economy/compaction.hpp"
+#include "src/manifest/manifest_loader.hpp"
+#include <fstream>
 
 using namespace cortex::mk3;
 
@@ -230,6 +232,54 @@ int main() {
         check(r3.lines.empty(), "A1.3 explicit tail keepLast=0 keeps none");
     }
 
+    // ── A1.4: unknown tags/keeps/profiles rejected loudly at load ─────
+    {
+        CompactionConfig bad;
+        bad.profile = "turbo";
+        bad.tags["bogus"] = CompactionTagPolicy{"tail", 4, 0, true};
+        bad.tags["agent"] = CompactionTagPolicy{"shred", 4, 0, true};
+        auto errs = compaction::validateCompactionConfig(bad);
+        std::string joined;
+        for (auto& e : errs) joined += e + ";";
+        check(errs.size() == 3, "A1.4 validator flags profile+tag+keep", joined);
+        check(contains(joined, "unknown compaction profile"), "A1.4 bad profile named");
+        check(contains(joined, "unknown compaction tag"), "A1.4 bogus tag named");
+        check(contains(joined, "unknown keep"), "A1.4 bad keep named");
+        CompactionConfig good;
+        good.profile = "balanced";
+        good.tags["agent"] = CompactionTagPolicy{"tail", 4, 0, true};
+        check(compaction::validateCompactionConfig(good).empty(),
+              "A1.4 valid config clean");
+        // Loader: bogus tag dropped + error recorded (temp manifest).
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path dir = fs::temp_directory_path(ec) / "cortex_a14_test";
+        fs::create_directories(dir, ec);
+        const fs::path yml = dir / "agent.yml";
+        {
+            std::ofstream out(yml);
+            out << "kind: Agent\n"
+                << "name: a14-probe\n"
+                << "runtime:\n"
+                << "  compaction:\n"
+                << "    enabled: true\n"
+                << "    profile: balanced\n"
+                << "    policy:\n"
+                << "      tags:\n"
+                << "        bogus: { keep: tail, keep_last: 3 }\n"
+                << "        agent: { keep: shred, keep_last: 3 }\n";
+        }
+        auto loaded = ManifestLoader::loadAgentConfig(yml.string());
+        check(!loaded.compaction.validationErrors.empty(),
+              "A1.4 loader records validation errors",
+              std::to_string(loaded.compaction.validationErrors.size()));
+        check(loaded.compaction.tags.count("bogus") == 0,
+              "A1.4 loader drops unknown tag");
+        check(loaded.compaction.tags.count("agent") == 0 ||
+                  loaded.compaction.tags["agent"].keep != "shred",
+              "A1.4 loader drops bad-keep tag");
+        fs::remove_all(dir, ec);
+    }
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;
