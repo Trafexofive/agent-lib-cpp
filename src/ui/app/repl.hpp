@@ -35,6 +35,7 @@ inline int runInkcellShell(const InkcellAppConfig &cfg, Agent &agent) {
     model->setRootAgent(&agent);
     initializeChatModel(model, cfg);
     auto app = makeInkcellApp(cfg, bridge, model, true);
+    model->engineRef = &app.engine();
     installCoalescedTick(app, bridge, model);
     SessionFlushGuard flushGuard(agent, cfg.sessionId, cfg.noSession);
     if (snapshotMode()) {
@@ -73,6 +74,7 @@ inline int runInkcellOneShot(const InkcellAppConfig &cfg, Agent &agent,
     flushGuard.setSessionId(sessionId);
 
     auto app = makeInkcellApp(cfg, bridge, model, false);
+    model->engineRef = &app.engine();
     std::atomic<bool> quitPosted{false};
     installCoalescedTick(
         app, bridge, model,
@@ -167,6 +169,7 @@ inline int runInkcellRepl(const InkcellAppConfig &cfg, Agent &agent,
     bool startAtDashboard = cfg.manifestPath.empty() &&
                             cfg.initialPrompt.empty() && cfg.sessionId.empty();
     auto app = makeInkcellApp(cfg, bridge, model, startAtDashboard);
+    model->engineRef = &app.engine();
     // Fullscreen child TUI (art) — suspend/resume alt-screen + force full frame.
     model->suspendTui = [&app]() { app.engine().suspend_for_child(); };
     model->resumeTui = [&app]() { app.engine().resume_after_child(); };

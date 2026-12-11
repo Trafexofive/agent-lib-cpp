@@ -323,6 +323,13 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
         }
         model_->cmdPalette.clearLeader();
 
+        // Relics: 'p' forces a live health re-probe (cache TTL 2s).
+        if (dash.section == model::DashboardSection::Relics && event.ch == 'p') {
+            dash.relicHealthAtMs = 0;
+            dash.flashNotice("probing relic health…", 1200);
+            return true;
+        }
+
         // Kind digits on Manifests — operable facets
         if (dash.section == model::DashboardSection::Manifests && event.ch >= '0' &&
             event.ch <= '9') {

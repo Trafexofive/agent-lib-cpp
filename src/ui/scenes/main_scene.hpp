@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "base_scene.hpp"
+#include "inkcell/runtime/engine.hpp"
 #include "src/ui/model/settings_table.hpp"
 #include "src/core/agent.hpp"
 #include "src/session/controller.hpp"
@@ -208,7 +209,9 @@ class MainScene final : public BaseScene {
         {
             int secNow = static_cast<int>(dash.section);
             if (secNow != model_->lastDrawnSection) {
-                model_->fullFrameRequested = true;
+                // Immediate: full frame THIS present (no ghost cells on the
+                // switch frame itself, not one tick later).
+                if (model_->engineRef) model_->engineRef->request_full_frame();
                 model_->lastDrawnSection = secNow;
             }
             model_->lastDrawnSessionIdx = dash.sessionIndex;
@@ -242,6 +245,8 @@ class MainScene final : public BaseScene {
                     const std::string& value, inkcell::Style valueStyle) const;
     void drawHome(inkcell::Surface& surface, inkcell::Rect frame) const;
     void drawSessions(inkcell::Surface& surface, inkcell::Rect frame) const;
+    void paintManifestDetail(inkcell::Surface& s, inkcell::Rect inner, float alpha,
+                             const catalog::ManifestEntry& m) const;
     void drawManifests(inkcell::Surface& surface, inkcell::Rect frame) const;
     void drawTools(inkcell::Surface& surface, inkcell::Rect frame) const;
     void drawRelics(inkcell::Surface& surface, inkcell::Rect frame) const;

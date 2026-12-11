@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "src/ui/components/workflow_stage.hpp"
+#include "src/relics/reliquary.hpp"
 
 namespace cortex::mk3::ui::scenes {
 
@@ -602,6 +603,205 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
                      inkcell::text::truncate(hints, frame.w), theme::italic_dim());
     }
 }
+// Live relic health, cached 2s (probing isRelicHealthy() may shell out).
+inline void refreshRelicHealthIfStale(model::DashboardState& dash) {
+    const int64_t now = model::DashboardState::nowMs();
+    if (dash.relicHealthAtMs > 0 && now - dash.relicHealthAtMs < 2000) return;
+    dash.relicHealth = relics::Reliquary::instance().healthCheckAll();
+    dash.relicHealthAtMs = now;
+}
+
+inline void MainScene::paintManifestDetail(inkcell::Surface& s, inkcell::Rect inner, float alpha,
+                                        const catalog::ManifestEntry& m) const {
+        bool ghost = alpha < 0.55f;
+        auto titleSt = ghost ? theme::muted() : theme::bright();
+        auto kindSt = ghost ? theme::dim() : theme::kindAccent(m.kind, true);
+        const std::string am = activeManifest();
+        const std::string an = activeName();
+        auto bodySt = ghost ? theme::italic_dim() : theme::text();
+        int dy = inner.y;
+        int ix = inner.x;
+        int iw = inner.w;
+        if (dy >= inner.bottom()) return;
+
+        // Title row: name + version chip
+        std::string title = m.name;
+        if (!m.version.empty()) title += "  v" + m.version;
+        s.text({ix, dy++}, inkcell::text::truncate(title, iw), titleSt);
+        if (dy >= inner.bottom()) return;
+
+        // Kind · category · flags
+        std::string meta = std::string(assets::kindLabel(m.kind)) + " · " + m.category;
+        if (m.nested) meta += " · nested";
+        if (m.builtin) meta += " · builtin";
+        if (m.launchable) meta += " · launchable";
+        s.text({ix, dy++}, inkcell::text::truncate(meta, iw), kindSt);
+
+        if (!m.summary.empty() && dy < inner.bottom() - 10) {
+            for (const auto& line : chat::wrapWordsLossless(m.summary, iw)) {
+                if (dy >= inner.bottom() - 10) break;
+                s.text({ix, dy++}, line, bodySt);
+            }
+        }
+        if (dy < inner.bottom()) ++dy;
+
+        // Shared identity fields — always useful.
+        if (dy < inner.bottom())
+            components::fieldLine(s, ix, dy++, iw, "kind", m.kind);
+        if (dy < inner.bottom() && !m.version.empty())
+            components::fieldLine(s, ix, dy++, iw, "version", m.version);
+        if (dy < inner.bottom())
+            components::fieldLine(s, ix, dy++, iw, "category", m.category);
+
+        // ── Per-kind card data (operator-visible, not path soup) ──
+        if (m.kind == "agent") {
+            if (dy < inner.bottom() && (!m.provider.empty() || !m.model.empty()))
+                components::fieldLine(s, ix, dy++, iw, "engine",
+                                      nonempty(m.provider, "?") + "/" +
+                                          nonempty(m.model, "?"));
+        } else if (m.kind == "tool") {
+            if (dy < inner.bottom() && !m.runtime.empty())
+                components::fieldLine(s, ix, dy++, iw, "runtime", m.runtime);
+            if (dy < inner.bottom() && !m.entrypoint.empty())
+                components::fieldLine(s, ix, dy++, iw, "entry", m.entrypoint);
+            // First line of PE description if richer than summary
+            if (dy < inner.bottom() && !m.description.empty() &&
+                m.description != m.summary) {
+                std::string pe = m.description;
+                auto nl = pe.find('\n');
+                if (nl != std::string::npos) pe = pe.substr(0, nl);
+                if (pe.size() > 90) pe = pe.substr(0, 87) + "…";
+                if (dy < inner.bottom()) ++dy;
+                if (dy < inner.bottom())
+                    s.text({ix, dy++}, inkcell::text::truncate(pe, iw), bodySt);
+            }
+        } else if (m.kind == "skill") {
+            // Frontmatter is the product surface for skills — show it.
+            if (dy < inner.bottom() && !m.summary.empty()) {
+                // summary already painted above when non-empty; frontmatter extras:
+            }
+            for (const auto& meta : m.extraMeta) {
+                if (dy >= inner.bottom() - 4) break;
+                auto colon = meta.find(':');
+                if (colon != std::string::npos)
+                    components::fieldLine(s, ix, dy++, iw, meta.substr(0, colon),
+                                          meta.substr(colon + 1));
+                else if (dy < inner.bottom())
+                    s.text({ix, dy++}, inkcell::text::truncate(meta, iw), bodySt);
+            }
+            if (m.extraMeta.empty() && dy < inner.bottom())
+                components::fieldLine(s, ix, dy++, iw, "module",
+                                      m.relPath.empty() ? m.name : m.relPath);
+        } else if (m.kind == "relic") {
+            // Prefer catalog-parsed endpoints; fall back to last inspect cache.
+            std::vector<std::string> eps = m.endpoints;
+            if (eps.empty() && model_->dashboard.relicRun.relicName == m.name)
+                eps = model_->dashboard.relicRun.endpoints;
+            {
+                refreshRelicHealthIfStale(const_cast<model::DashboardState&>(model_->dashboard));
+                const auto& hc = model_->dashboard.relicHealth;
+                auto hit = hc.find(m.name);
+                std::string hv = hit == hc.end() ? "unregistered"
+                                   : (hit->second ? "● healthy" : "○ down");
+                components::fieldLine(s, ix, dy++, iw, "health", hv);
+            }
+            if (dy < inner.bottom()) {
+                char buf[24];
+                std::snprintf(buf, sizeof(buf), "%zu", eps.size());
+                components::fieldLine(s, ix, dy++, iw, "endpoints", buf);
+            }
+            for (size_t i = 0; i < eps.size() && dy < inner.bottom() - 3; ++i) {
+                s.text({ix, dy++},
+                       inkcell::text::truncate(std::string("  · ") + eps[i], iw),
+                       bodySt);
+            }
+            if (eps.empty() && dy < inner.bottom())
+                s.text({ix, dy++}, "no endpoints in manifest", theme::italic_dim());
+        } else if (m.kind == "workflow") {
+            // Card stays lean — full canvas lives on the Workflows page / ↵ open.
+            if (dy < inner.bottom() && !m.summary.empty()) {
+                /* summary already shown */
+            }
+            if (dy < inner.bottom())
+                components::fieldLine(s, ix, dy++, iw, "open",
+                                      "↵ workflow page · run from there");
+        } else if (m.kind == "feed") {
+            if (dy < inner.bottom() && !m.runtime.empty())
+                components::fieldLine(s, ix, dy++, iw, "runtime", m.runtime);
+            if (dy < inner.bottom() && !m.entrypoint.empty())
+                components::fieldLine(s, ix, dy++, iw, "entry", m.entrypoint);
+        } else if (m.kind == "harness" || m.kind == "prompt") {
+            if (dy < inner.bottom())
+                components::fieldLine(s, ix, dy++, iw, "module",
+                                      m.relPath.empty() ? m.name : m.relPath);
+        }
+
+        if (dy < inner.bottom())
+            components::fieldLine(s, ix, dy++, iw, "source", nonempty(m.source, "—"));
+        if (dy < inner.bottom() && !m.relPath.empty())
+            components::fieldLine(s, ix, dy++, iw, "rel", m.relPath);
+        // Full path only if room — often noise on short cards
+        if (dy < inner.bottom() - 3 && !m.path.empty())
+            components::fieldLine(s, ix, dy++, iw, "path", m.path);
+
+        if (dy < inner.bottom()) {
+            std::string flags;
+            if (m.launchable) flags += "launch ";
+            if (m.nested) flags += "nested ";
+            if (m.builtin) flags += "builtin ";
+            if (flags.empty()) flags = "—";
+            components::fieldLine(s, ix, dy++, iw, "flags", flags);
+        }
+
+        if (dy < inner.bottom()) {
+            ++dy;
+            if (dy < inner.bottom()) {
+                auto tagHead = ghost ? theme::dim() : theme::violet_soft();
+                s.text({ix, dy++}, "TAGS", tagHead);
+            }
+            std::string all;
+            for (const auto& t : m.tags) {
+                if (!all.empty()) all += "  ";
+                all += "#" + t;
+            }
+            auto tagSt = ghost ? theme::italic_dim() : theme::italic();
+            tagSt.fg = theme::violet_soft().fg;
+            for (const auto& line : chat::wrapWordsLossless(all.empty() ? "—" : all, iw)) {
+                if (dy >= inner.bottom() - 2) break;
+                s.text({ix, dy++}, line, tagSt);
+            }
+        }
+        if (m.launchable && m.kind == "agent" && dy < inner.bottom()) {
+            bool isLive =
+                (!am.empty() && m.path == am) || (!an.empty() && m.name == an);
+            if (dy < inner.bottom()) ++dy;
+            if (dy < inner.bottom())
+                s.text({ix, dy++},
+                       isLive ? "LIVE · enter opens chat" : "ENTER LAUNCHES",
+                       ghost ? theme::green_soft() : theme::green());
+        }
+
+        if (m.kind == "tool" && !ghost && dy < inner.bottom()) {
+            if (dy < inner.bottom()) ++dy;
+            if (dy < inner.bottom())
+                s.text({ix, dy++}, inkcell::text::truncate("↵ open tool page", iw),
+                       theme::green_soft());
+        }
+        if (m.kind == "relic" && !ghost && dy < inner.bottom()) {
+            if (dy < inner.bottom()) ++dy;
+            if (dy < inner.bottom())
+                s.text({ix, dy++}, inkcell::text::truncate("↵ open relic page", iw),
+                       theme::green_soft());
+        }
+        if (m.kind == "workflow" && !ghost && dy < inner.bottom()) {
+            if (dy < inner.bottom()) ++dy;
+            if (dy < inner.bottom())
+                s.text({ix, dy++},
+                       inkcell::text::truncate("↵ open workflow page", iw),
+                       theme::green_soft());
+        }
+}
+
 inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect frame) const {
     const auto& dash = model_->dashboard;
     auto L = layout::manifestLayoutFor(frame.w);
@@ -772,187 +972,6 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
     // Card well — always a field card. Workflow canvas lives on Workflows page.
     surface.fill(det, " ", theme::panel_bg());
 
-    auto paintManifestBody = [&](inkcell::Surface& s, inkcell::Rect inner, float alpha,
-                                 const catalog::ManifestEntry& m) {
-        bool ghost = alpha < 0.55f;
-        auto titleSt = ghost ? theme::muted() : theme::bright();
-        auto kindSt = ghost ? theme::dim() : theme::kindAccent(m.kind, true);
-        auto bodySt = ghost ? theme::italic_dim() : theme::text();
-        int dy = inner.y;
-        int ix = inner.x;
-        int iw = inner.w;
-        if (dy >= inner.bottom()) return;
-
-        // Title row: name + version chip
-        std::string title = m.name;
-        if (!m.version.empty()) title += "  v" + m.version;
-        s.text({ix, dy++}, inkcell::text::truncate(title, iw), titleSt);
-        if (dy >= inner.bottom()) return;
-
-        // Kind · category · flags
-        std::string meta = std::string(assets::kindLabel(m.kind)) + " · " + m.category;
-        if (m.nested) meta += " · nested";
-        if (m.builtin) meta += " · builtin";
-        if (m.launchable) meta += " · launchable";
-        s.text({ix, dy++}, inkcell::text::truncate(meta, iw), kindSt);
-
-        if (!m.summary.empty() && dy < inner.bottom() - 10) {
-            for (const auto& line : chat::wrapWordsLossless(m.summary, iw)) {
-                if (dy >= inner.bottom() - 10) break;
-                s.text({ix, dy++}, line, bodySt);
-            }
-        }
-        if (dy < inner.bottom()) ++dy;
-
-        // Shared identity fields — always useful.
-        if (dy < inner.bottom())
-            components::fieldLine(s, ix, dy++, iw, "kind", m.kind);
-        if (dy < inner.bottom() && !m.version.empty())
-            components::fieldLine(s, ix, dy++, iw, "version", m.version);
-        if (dy < inner.bottom())
-            components::fieldLine(s, ix, dy++, iw, "category", m.category);
-
-        // ── Per-kind card data (operator-visible, not path soup) ──
-        if (m.kind == "agent") {
-            if (dy < inner.bottom() && (!m.provider.empty() || !m.model.empty()))
-                components::fieldLine(s, ix, dy++, iw, "engine",
-                                      nonempty(m.provider, "?") + "/" +
-                                          nonempty(m.model, "?"));
-        } else if (m.kind == "tool") {
-            if (dy < inner.bottom() && !m.runtime.empty())
-                components::fieldLine(s, ix, dy++, iw, "runtime", m.runtime);
-            if (dy < inner.bottom() && !m.entrypoint.empty())
-                components::fieldLine(s, ix, dy++, iw, "entry", m.entrypoint);
-            // First line of PE description if richer than summary
-            if (dy < inner.bottom() && !m.description.empty() &&
-                m.description != m.summary) {
-                std::string pe = m.description;
-                auto nl = pe.find('\n');
-                if (nl != std::string::npos) pe = pe.substr(0, nl);
-                if (pe.size() > 90) pe = pe.substr(0, 87) + "…";
-                if (dy < inner.bottom()) ++dy;
-                if (dy < inner.bottom())
-                    s.text({ix, dy++}, inkcell::text::truncate(pe, iw), bodySt);
-            }
-        } else if (m.kind == "skill") {
-            // Frontmatter is the product surface for skills — show it.
-            if (dy < inner.bottom() && !m.summary.empty()) {
-                // summary already painted above when non-empty; frontmatter extras:
-            }
-            for (const auto& meta : m.extraMeta) {
-                if (dy >= inner.bottom() - 4) break;
-                auto colon = meta.find(':');
-                if (colon != std::string::npos)
-                    components::fieldLine(s, ix, dy++, iw, meta.substr(0, colon),
-                                          meta.substr(colon + 1));
-                else if (dy < inner.bottom())
-                    s.text({ix, dy++}, inkcell::text::truncate(meta, iw), bodySt);
-            }
-            if (m.extraMeta.empty() && dy < inner.bottom())
-                components::fieldLine(s, ix, dy++, iw, "module",
-                                      m.relPath.empty() ? m.name : m.relPath);
-        } else if (m.kind == "relic") {
-            // Prefer catalog-parsed endpoints; fall back to last inspect cache.
-            std::vector<std::string> eps = m.endpoints;
-            if (eps.empty() && dash.relicRun.relicName == m.name)
-                eps = dash.relicRun.endpoints;
-            if (dy < inner.bottom()) {
-                char buf[24];
-                std::snprintf(buf, sizeof(buf), "%zu", eps.size());
-                components::fieldLine(s, ix, dy++, iw, "endpoints", buf);
-            }
-            for (size_t i = 0; i < eps.size() && dy < inner.bottom() - 3; ++i) {
-                s.text({ix, dy++},
-                       inkcell::text::truncate(std::string("  · ") + eps[i], iw),
-                       bodySt);
-            }
-            if (eps.empty() && dy < inner.bottom())
-                s.text({ix, dy++}, "no endpoints in manifest", theme::italic_dim());
-        } else if (m.kind == "workflow") {
-            // Card stays lean — full canvas lives on the Workflows page / ↵ open.
-            if (dy < inner.bottom() && !m.summary.empty()) {
-                /* summary already shown */
-            }
-            if (dy < inner.bottom())
-                components::fieldLine(s, ix, dy++, iw, "open",
-                                      "↵ workflow page · run from there");
-        } else if (m.kind == "feed") {
-            if (dy < inner.bottom() && !m.runtime.empty())
-                components::fieldLine(s, ix, dy++, iw, "runtime", m.runtime);
-            if (dy < inner.bottom() && !m.entrypoint.empty())
-                components::fieldLine(s, ix, dy++, iw, "entry", m.entrypoint);
-        } else if (m.kind == "harness" || m.kind == "prompt") {
-            if (dy < inner.bottom())
-                components::fieldLine(s, ix, dy++, iw, "module",
-                                      m.relPath.empty() ? m.name : m.relPath);
-        }
-
-        if (dy < inner.bottom())
-            components::fieldLine(s, ix, dy++, iw, "source", nonempty(m.source, "—"));
-        if (dy < inner.bottom() && !m.relPath.empty())
-            components::fieldLine(s, ix, dy++, iw, "rel", m.relPath);
-        // Full path only if room — often noise on short cards
-        if (dy < inner.bottom() - 3 && !m.path.empty())
-            components::fieldLine(s, ix, dy++, iw, "path", m.path);
-
-        if (dy < inner.bottom()) {
-            std::string flags;
-            if (m.launchable) flags += "launch ";
-            if (m.nested) flags += "nested ";
-            if (m.builtin) flags += "builtin ";
-            if (flags.empty()) flags = "—";
-            components::fieldLine(s, ix, dy++, iw, "flags", flags);
-        }
-
-        if (dy < inner.bottom()) {
-            ++dy;
-            if (dy < inner.bottom()) {
-                auto tagHead = ghost ? theme::dim() : theme::violet_soft();
-                s.text({ix, dy++}, "TAGS", tagHead);
-            }
-            std::string all;
-            for (const auto& t : m.tags) {
-                if (!all.empty()) all += "  ";
-                all += "#" + t;
-            }
-            auto tagSt = ghost ? theme::italic_dim() : theme::italic();
-            tagSt.fg = theme::violet_soft().fg;
-            for (const auto& line : chat::wrapWordsLossless(all.empty() ? "—" : all, iw)) {
-                if (dy >= inner.bottom() - 2) break;
-                s.text({ix, dy++}, line, tagSt);
-            }
-        }
-        if (m.launchable && m.kind == "agent" && dy < inner.bottom()) {
-            bool isLive =
-                (!am.empty() && m.path == am) || (!an.empty() && m.name == an);
-            if (dy < inner.bottom()) ++dy;
-            if (dy < inner.bottom())
-                s.text({ix, dy++},
-                       isLive ? "LIVE · enter opens chat" : "ENTER LAUNCHES",
-                       ghost ? theme::green_soft() : theme::green());
-        }
-
-        if (m.kind == "tool" && !ghost && dy < inner.bottom()) {
-            if (dy < inner.bottom()) ++dy;
-            if (dy < inner.bottom())
-                s.text({ix, dy++}, inkcell::text::truncate("↵ open tool page", iw),
-                       theme::green_soft());
-        }
-        if (m.kind == "relic" && !ghost && dy < inner.bottom()) {
-            if (dy < inner.bottom()) ++dy;
-            if (dy < inner.bottom())
-                s.text({ix, dy++}, inkcell::text::truncate("↵ open relic page", iw),
-                       theme::green_soft());
-        }
-        if (m.kind == "workflow" && !ghost && dy < inner.bottom()) {
-            if (dy < inner.bottom()) ++dy;
-            if (dy < inner.bottom())
-                s.text({ix, dy++},
-                       inkcell::text::truncate("↵ open workflow page", iw),
-                       theme::green_soft());
-        }
-    };
-
     const auto* sel = dash.selectedManifest();
     if (!sel) return;
 
@@ -971,18 +990,18 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
         components::drawSwipedCard(
             surface, det, outP, cardW, cardH, 0.8f,
             [&](inkcell::Surface& s, inkcell::Rect inner, float a) {
-                paintManifestBody(s, inner, a, prev);
+                paintManifestDetail(s, inner, a, prev);
             });
         components::drawSwipedCard(
             surface, det, inP, cardW, cardH, 0.15f,
             [&](inkcell::Surface& s, inkcell::Rect inner, float a) {
-                paintManifestBody(s, inner, a, *sel);
+                paintManifestDetail(s, inner, a, *sel);
             });
     } else {
         components::drawSwipedCard(
             surface, det, restPose, cardW, cardH, 0.15f,
             [&](inkcell::Surface& s, inkcell::Rect inner, float a) {
-                paintManifestBody(s, inner, a, *sel);
+                paintManifestDetail(s, inner, a, *sel);
             });
     }
 }
@@ -1047,8 +1066,12 @@ inline void MainScene::drawKindRegistry(inkcell::Surface& surface, inkcell::Rect
         // Meta chips on the right of the name when room
         std::string extra;
         if (m.kind == "tool" && !m.runtime.empty()) extra = m.runtime;
-        if (m.kind == "relic" && !m.endpoints.empty())
-            extra = std::to_string(m.endpoints.size()) + " ep";
+        if (m.kind == "relic") {
+            const auto& hc = dash.relicHealth;
+            auto hit = hc.find(m.name);
+            std::string dot = hit == hc.end() ? "?" : (hit->second ? "●" : "○");
+            extra = dot + " " + std::to_string(m.endpoints.size()) + " ep";
+        }
         int nameCol = frame.x + 8;
         int nameBudget = listW - 10;
         if (!extra.empty() && nameBudget > 20) {
@@ -1075,83 +1098,9 @@ inline void MainScene::drawKindRegistry(inkcell::Surface& surface, inkcell::Rect
     surface.fill(det, " ", theme::panel_bg());
     if (sel < 0 || sel >= (int)items.size()) return;
     const auto& m = *items[static_cast<size_t>(sel)];
-
-    int dy = det.y + 1;
-    int ix = det.x + 1;
-    int iw = det.w - 2;
-    if (iw < 8 || dy >= det.bottom()) return;
-
-    std::string ttl = m.name;
-    if (!m.version.empty()) ttl += "  v" + m.version;
-    surface.text({ix, dy++}, inkcell::text::truncate(ttl, iw), theme::bright());
-    if (dy >= det.bottom()) return;
-
-    std::string meta = std::string(assets::kindLabel(m.kind)) + " · " + m.category;
-    if (m.builtin) meta += " · builtin";
-    surface.text({ix, dy++}, inkcell::text::truncate(meta, iw), theme::kindAccent(m.kind, true));
-
-    if (!m.summary.empty() && dy < det.bottom() - 6) {
-        for (const auto& line : chat::wrapWordsLossless(m.summary, iw)) {
-            if (dy >= det.bottom() - 6) break;
-            surface.text({ix, dy++}, line, theme::text());
-        }
-    }
-    if (dy < det.bottom()) ++dy;
-
-    if (m.kind == "tool") {
-        if (dy < det.bottom() && !m.runtime.empty())
-            components::fieldLine(surface, ix, dy++, iw, "runtime", m.runtime);
-        if (dy < det.bottom() && !m.entrypoint.empty())
-            components::fieldLine(surface, ix, dy++, iw, "entry", m.entrypoint);
-        if (dy < det.bottom() && !m.description.empty() && m.description != m.summary) {
-            std::string pe = m.description;
-            auto nl = pe.find('\n');
-            if (nl != std::string::npos) pe = pe.substr(0, nl);
-            if (pe.size() > 100) pe = pe.substr(0, 97) + "…";
-            if (dy < det.bottom())
-                surface.text({ix, dy++}, inkcell::text::truncate(pe, iw), theme::text());
-        }
-    } else if (m.kind == "relic") {
-        if (dy < det.bottom()) {
-            char buf[24];
-            std::snprintf(buf, sizeof(buf), "%zu", m.endpoints.size());
-            components::fieldLine(surface, ix, dy++, iw, "endpoints", buf);
-        }
-        for (size_t i = 0; i < m.endpoints.size() && dy < det.bottom() - 2; ++i)
-            surface.text({ix, dy++},
-                         inkcell::text::truncate(std::string("  · ") + m.endpoints[i], iw),
-                         theme::text());
-        if (m.endpoints.empty() && dy < det.bottom())
-            surface.text({ix, dy++}, "no endpoints in manifest", theme::italic_dim());
-    }
-
-    if (dy < det.bottom() && !m.relPath.empty())
-        components::fieldLine(surface, ix, dy++, iw, "rel", m.relPath);
-
-    if (dy < det.bottom()) {
-        ++dy;
-        if (dy < det.bottom()) {
-            std::string all;
-            for (const auto& t : m.tags) {
-                if (!all.empty()) all += "  ";
-                all += "#" + t;
-            }
-            surface.text({ix, dy++}, "TAGS", theme::violet_soft());
-            for (const auto& line : chat::wrapWordsLossless(all.empty() ? "—" : all, iw)) {
-                if (dy >= det.bottom() - 1) break;
-                auto tagSt = theme::italic();
-                tagSt.fg = theme::violet_soft().fg;
-                surface.text({ix, dy++}, line, tagSt);
-            }
-        }
-    }
-    if (dy < det.bottom()) {
-        ++dy;
-        if (dy < det.bottom())
-            surface.text({ix, dy},
-                         m.kind == "tool" ? "↵ open tool page" : "↵ open relic page",
-                         theme::green_soft());
-    }
+    // Same painter as the Manifests page card — Tools/Relics details must
+    // not drift into a stripped copy again.
+    paintManifestDetail(surface, {det.x + 2, det.y + 1, det.w - 4, det.h - 2}, 1.f, m);
 }
 
 inline void MainScene::drawTools(inkcell::Surface& surface, inkcell::Rect frame) const {
@@ -1160,9 +1109,11 @@ inline void MainScene::drawTools(inkcell::Surface& surface, inkcell::Rect frame)
 }
 
 inline void MainScene::drawRelics(inkcell::Surface& surface, inkcell::Rect frame) const {
+    auto& dash = model_->dashboard;
+    refreshRelicHealthIfStale(dash);
     detail::ScopedProbe probe("relics.drawKindRegistry");
     drawKindRegistry(surface, frame, "relic", "Relics",
-                     "j/k select · ↵ open relic page · a all manifests");
+                     "j/k select · ↵ open relic page · p probe health · a all manifests");
 }
 
 // Dedicated Workflows hub page — list + live canvas stage (not jammed into cards).
@@ -1230,11 +1181,20 @@ inline void MainScene::drawWorkflows(inkcell::Surface& surface, inkcell::Rect fr
                          liveHere ? theme::green() : theme::dim());
         }
         {
-            std::string line2 = owned ? ("\u21b3 " + owner) : std::string("standalone");
-            if (!m.summary.empty()) line2 += "  \u00b7  " + m.summary;
-            surface.text({frame.x + 3 + indent, r0 + 1},
-                         inkcell::text::truncate(line2, listW - 5 - indent),
-                         theme::italic_dim());
+            // Summary stays clean on line 2; ownership is a right-aligned
+            // dim tag (owner tail) — or "standalone" when unowned.
+            std::string tag = "standalone";
+            if (owned) {
+                tag = "\u21b3 " + owner;
+                if ((int)tag.size() > 22) tag = "\u2026" + owner.substr(owner.rfind('/') + 1);
+            }
+            int tw = (int)inkcell::text::display_width(tag);
+            int sumW = listW - 5 - indent - tw - 2;
+            if (sumW > 6)
+                surface.text({frame.x + 3 + indent, r0 + 1},
+                             inkcell::text::truncate(m.summary, sumW), theme::italic_dim());
+            surface.text({frame.x + listW - tw - 1, r0 + 1},
+                         inkcell::text::truncate(tag, tw), theme::dim());
         }
     }
 

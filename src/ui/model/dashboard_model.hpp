@@ -112,6 +112,9 @@ struct DashboardState {
     // Selection-move animation clock (bg highlight ease, 120ms).
     int64_t selAnimStartMs = 0;
     int selAnimKey = -1;
+    // Relics live-health cache (2s TTL; 'p' on Relics page forces re-probe).
+    std::map<std::string, bool> relicHealth;
+    int64_t relicHealthAtMs = 0;
 
     std::vector<session::SessionManager::SessionInfo> sessions;
     std::vector<catalog::ManifestEntry> manifests;

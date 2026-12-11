@@ -58,7 +58,15 @@ inline void drawWorkflowDetail(inkcell::Surface& surface, inkcell::Rect frame,
     } else {
         model::WorkflowTopology topo;
         model::countTopo(mf.steps, topo);
-        right = topologyLine(topo);
+        // Ownership segment: owned-by tail, or standalone — always visible.
+        const std::string own = catalog::workflowOwnerOf(m);
+        std::string ownTag = "standalone";
+        if (!own.empty()) {
+            ownTag = "\u21b3 " + own;
+            if ((int)ownTag.size() > 34)
+                ownTag = "\u2026" + own.substr(own.rfind('/') + 1);
+        }
+        right = ownTag + "  \u00b7  " + topologyLine(topo);
     }
     if (!right.empty()) {
         int rw = (int)inkcell::text::display_width(right);
@@ -66,10 +74,9 @@ inline void drawWorkflowDetail(inkcell::Surface& surface, inkcell::Rect frame,
                      inkcell::text::truncate(right, frame.w - 8), rightSt);
     }
     {
-        // Ownership line: standalone vs owned-by-<manifest> (any kind).
         const std::string owner = catalog::workflowOwnerOf(m);
-        std::string line2 = owner.empty() ? "standalone" : ("owned by " + owner);
-        if (!mf.summary.empty()) line2 += "  \u00b7  " + mf.summary;
+        (void)owner;  // rendered in header band below
+        std::string line2 = mf.summary;
         surface.text({frame.x + 2, frame.y + 1},
                      inkcell::text::truncate(line2, frame.w - 4), theme::italic_dim());
     }

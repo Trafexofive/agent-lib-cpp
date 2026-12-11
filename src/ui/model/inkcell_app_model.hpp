@@ -14,6 +14,8 @@
 #include <unistd.h>
 #include <vector>
 
+namespace inkcell { class Engine; }
+
 #include "inkcell/widgets/composite/settings_page.hpp"
 #include "inkcell/widgets/containers/scroll_view.hpp"
 #include "inkcell/widgets/textinput/textarea.hpp"
@@ -218,7 +220,8 @@ struct ShellModel : TimelineStore {
 
     bool helpVisible = false;
     int64_t helpOpenedAtMs = 0;  // help sheet open animation clock
-    bool fullFrameRequested = false;  // set on section/selection change
+    bool fullFrameRequested = false;  // set on section change (tick-heal path)
+    inkcell::Engine* engineRef = nullptr;  // set post-App-move in repl.hpp; immediate full-frame access for scenes
     int lastDrawnSection = -1;
     int lastDrawnSessionIdx = -1;
     int lastDrawnManifestIdx = -1;
