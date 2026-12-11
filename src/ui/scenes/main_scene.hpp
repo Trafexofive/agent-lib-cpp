@@ -202,20 +202,17 @@ class MainScene final : public BaseScene {
                                      dash.focus == model::DashboardFocus::Dock);
         }
 
-        // Diff ghosting heals on big navigation changes: section switch or
-        // selection move can leave stale cells the shadow diff skips.
+        // Diff ghosting heals on SECTION switches only. (Selection moves
+        // requested full frames too until 2026-12-11 — that flashed the
+        // whole screen on every j/k press.)
         {
             int secNow = static_cast<int>(dash.section);
-            int sessNow = dash.sessionIndex;
-            int manNow = dash.manifestIndex;
-            if (secNow != model_->lastDrawnSection ||
-                sessNow != model_->lastDrawnSessionIdx ||
-                manNow != model_->lastDrawnManifestIdx) {
+            if (secNow != model_->lastDrawnSection) {
                 model_->fullFrameRequested = true;
                 model_->lastDrawnSection = secNow;
-                model_->lastDrawnSessionIdx = sessNow;
-                model_->lastDrawnManifestIdx = manNow;
             }
+            model_->lastDrawnSessionIdx = dash.sessionIndex;
+            model_->lastDrawnManifestIdx = dash.manifestIndex;
         }
 
         if (const char* dbg = std::getenv("CORTEX_DUMP_CELLS")) {

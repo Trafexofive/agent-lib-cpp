@@ -181,10 +181,17 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
         if (model->dashboard.noticeExpireAtMs > 0) live = true;
         if (model->dashboard.navAnimating()) live = true;
         // Slide/entry animations move whole rows; diff spans at span edges
-        // can miss the tail cells of moved text (ghost fragments). Full
-        // frames during animation cost little and guarantee convergence.
-        if (model->dashboard.navAnimating() || model->dashboard.hubEntryT() < 1.f)
-            app.engine().request_full_frame();
+        // can miss tail cells of moved text (ghost fragments). Heal with ONE
+        // full frame when the animation completes (edge trigger) — issuing
+        // one per tick flashed the screen for the whole animation.
+        {
+            static thread_local bool animWasActive = false;
+            const bool animActive = model->dashboard.navAnimating() ||
+                                    model->dashboard.hubEntryT() < 1.f;
+            if (!animActive && animWasActive)
+                app.engine().request_full_frame();
+            animWasActive = animActive;
+        }
         // Help sheet open animation is time-driven; without a mark the
         // idle-skip parks it at the first frame (openFrac stuck at 0.24).
         if (model->helpVisible && model->helpOpenedAtMs > 0 &&
