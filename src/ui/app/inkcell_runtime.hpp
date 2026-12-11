@@ -172,10 +172,19 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
     app.engine().skip_idle_draw(true);
     app.engine().on_tick([model, &bridge, &app, extra = std::move(extra)](inkcell::Tick t) {
         model->drain(bridge);
+        if (model->fullFrameRequested) {
+            app.engine().request_full_frame();
+            model->fullFrameRequested = false;
+        }
         bool live = model->running || model->routeTicks > 0;
         if (model->cmdPalette.active()) live = true;
         if (model->dashboard.noticeExpireAtMs > 0) live = true;
         if (model->dashboard.navAnimating()) live = true;
+        // Slide/entry animations move whole rows; diff spans at span edges
+        // can miss the tail cells of moved text (ghost fragments). Full
+        // frames during animation cost little and guarantee convergence.
+        if (model->dashboard.navAnimating() || model->dashboard.hubEntryT() < 1.f)
+            app.engine().request_full_frame();
         // Help sheet open animation is time-driven; without a mark the
         // idle-skip parks it at the first frame (openFrac stuck at 0.24).
         if (model->helpVisible && model->helpOpenedAtMs > 0 &&
