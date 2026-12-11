@@ -14,6 +14,29 @@ struct ProtocolLog {
     void clear() {
         std::lock_guard<std::mutex> g(mu_);
         events_.clear();
+        exchangeStarts_.clear();
+    }
+
+    // Chat powers: exchange boundaries for pop-last-exchange (undo).
+    // Recorded at prompt() entry; pop truncates events+starts together.
+    void pushExchangeStart() {
+        std::lock_guard<std::mutex> g(mu_);
+        exchangeStarts_.push_back(events_.size());
+    }
+
+    // Truncate to before the last exchange. Returns false when no marker.
+    bool popLastExchange() {
+        std::lock_guard<std::mutex> g(mu_);
+        if (exchangeStarts_.empty()) return false;
+        const size_t at = exchangeStarts_.back();
+        exchangeStarts_.pop_back();
+        if (at < events_.size()) events_.resize(at);
+        return true;
+    }
+
+    bool hasExchangeStarts() const {
+        std::lock_guard<std::mutex> g(mu_);
+        return !exchangeStarts_.empty();
     }
 
     void push(ProtocolEvent e) {
@@ -46,6 +69,7 @@ struct ProtocolLog {
 private:
     mutable std::mutex mu_;
     std::vector<ProtocolEvent> events_;
+    std::vector<size_t> exchangeStarts_;
 };
 
 }  // namespace cortex::mk3

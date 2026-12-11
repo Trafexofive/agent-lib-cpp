@@ -347,6 +347,31 @@ class AgentScene final : public BaseScene {
                 br.visual = chat::ReaderVisual::None;
                 return true;
             }
+            // Chat powers (reader): p pipe selection to composer, a ask
+            // with the selection staged as context.
+            if (event.code == KeyCode::Character && event.ch == 'p' && !event.ctrl() &&
+                !event.shift()) {
+                std::string text = br.visual != chat::ReaderVisual::None
+                                       ? chat::readerYankText(br)
+                                       : br.body;
+                chat::closeBlockReader(br);
+                if (!text.empty()) model_->pipeTextToComposer(text);
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'a' && !event.ctrl() &&
+                !event.shift()) {
+                std::string text = br.visual != chat::ReaderVisual::None
+                                       ? chat::readerYankText(br)
+                                       : br.body;
+                chat::closeBlockReader(br);
+                if (!text.empty()) {
+                    model_->pendingAskContext = text;
+                    model_->composer.value = "/ask ";
+                    model_->composer.cursor = 5;
+                    model_->focusComposer();
+                }
+                return true;
+            }
             return true;  // swallow other keys while reader is up
         }
 
@@ -543,7 +568,7 @@ class AgentScene final : public BaseScene {
             // y → yank selected block body (clipboard / fallback file)
             if (event.code == KeyCode::Character && (event.ch == 'y' || event.ch == 'Y') &&
                 !event.ctrl()) {
-                std::string body = model_->yankSelectedBody();
+                std::string body = model_->selectedBlocksText();
                 chat::Notification n;
                 n.id = "yank";
                 n.source = "yank";
@@ -559,6 +584,68 @@ class AgentScene final : public BaseScene {
                                   : ("yank → " + copied.destination);
                 }
                 model_->notificationStack.push(std::move(n));
+                return true;
+            }
+            // Chat powers: multi-select blocks (Space), pop exchange
+            // (Ctrl-Z), pipe selection to composer (p), ask (a).
+            if (event.code == KeyCode::Character && event.ch == ' ' && !event.ctrl()) {
+                model_->toggleBlockSelection();
+                chat::Notification n;
+                n.id = "select";
+                n.source = "chat";
+                n.lifetimeMs = metrics::kNoticeBriefMs;
+                n.severity = "info";
+                n.title = model_->selectedBlocks.empty()
+                              ? std::string("selection cleared")
+                              : (std::to_string(model_->selectedBlocks.size()) +
+                                 " block(s) selected - p pipe, a ask, y yank");
+                model_->notificationStack.push(std::move(n));
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'z' && event.ctrl() &&
+                !model_->running) {
+                Agent* ag = model_->atRoot() ? model_->rootAgent : model_->currentAgent();
+                chat::Notification n;
+                n.id = "pop";
+                n.source = "chat";
+                n.lifetimeMs = metrics::kNoticeMediumMs;
+                if (ag && ag->popLastExchange()) {
+                    n.severity = "info";
+                    n.title = "popped last exchange";
+                    model_->selectedBlocks.clear();
+                    model_->rebuildViews();
+                } else {
+                    n.severity = "warn";
+                    n.title = "nothing to pop";
+                }
+                model_->notificationStack.push(std::move(n));
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'p' && !event.ctrl() &&
+                !event.shift()) {
+                std::string body = model_->selectedBlocksText();
+                if (!body.empty()) {
+                    model_->pipeTextToComposer(body);
+                    chat::Notification n;
+                    n.id = "pipe";
+                    n.source = "chat";
+                    n.severity = "info";
+                    n.lifetimeMs = metrics::kNoticeMediumMs;
+                    n.title = "piped " + std::to_string(body.size()) + "B to composer";
+                    model_->notificationStack.push(std::move(n));
+                }
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'a' && !event.ctrl() &&
+                !event.shift()) {
+                std::string body = model_->selectedBlocksText();
+                if (!body.empty()) {
+                    model_->pendingAskContext = body;
+                    model_->selectedBlocks.clear();
+                    model_->composer.value = "/ask ";
+                    model_->composer.cursor = 5;
+                    model_->focusComposer();
+                }
                 return true;
             }
             if (event.code == KeyCode::PageUp) {

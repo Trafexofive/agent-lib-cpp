@@ -48,6 +48,20 @@ inline bool ShellModel::submitComposer() {
         text.pop_back();
     if (text.empty()) return false;
 
+    // Chat powers: /ask expands staged context (reader/multi-select) in.
+    if (text.rfind("/ask", 0) == 0 &&
+        (text.size() == 4 || text[4] == ' ')) {
+        std::string q = text.size() > 4 ? text.substr(5) : std::string();
+        while (!q.empty() && q.front() == ' ') q.erase(q.begin());
+        std::string ctx = pendingAskContext;
+        pendingAskContext.clear();
+        if (ctx.empty()) ctx = selectedBlocksText();
+        selectedBlocks.clear();
+        text = ctx.empty() ? q : ("Context:\n" + ctx + "\n\nQuestion: " + q);
+
+        if (text.empty()) return false;
+    }
+
     // Nested drill: same composer, isolated turn — steer the *current* agent.
     // Do not mint a parent session or arm pendingSubmit from a child view.
     if (!atRoot()) {

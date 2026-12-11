@@ -510,6 +510,52 @@ struct ShellModel : TimelineStore {
         return row->title;
     }
 
+
+    // ── Chat context powers (multi-select blocks) ────────────────────
+    // selectedBlocks holds selectedBlock-domain indices (blockRowIndex
+    // space, same currency as navigation). Cleared on rebuild churn via
+    // clearBlockSelection() at key-action sites.
+    std::set<int> selectedBlocks;
+    std::string pendingAskContext;  // staged by /ask + reader ask
+
+    void toggleBlockSelection() {
+        if (selectedBlocks.count(selectedBlock))
+            selectedBlocks.erase(selectedBlock);
+        else
+            selectedBlocks.insert(selectedBlock);
+    }
+
+    // Bodies of multi-selected blocks in order (fallback: current block).
+    std::string selectedBlocksText() const {
+        const auto& rows = activeRows();
+        auto bodyOf = [&](int blockIdx) -> std::string {
+            if (blockIdx < 0 || blockIdx >= (int)blockRowIndex.size()) return {};
+            const int ri = blockRowIndex[static_cast<size_t>(blockIdx)];
+            if (ri < 0 || ri >= (int)rows.size()) return {};
+            const auto& r = rows[static_cast<size_t>(ri)];
+            return r.body.empty() ? r.title : r.body;
+        };
+        if (selectedBlocks.empty()) return bodyOf(selectedBlock);
+        std::string out;
+        for (int b : selectedBlocks) {
+            const std::string body = bodyOf(b);
+            if (body.empty()) continue;
+            if (!out.empty()) out += "\n\n";
+            out += body;
+        }
+        return out;
+    }
+
+    // Pipe text into the composer (append) and focus it.
+    void pipeTextToComposer(const std::string& text) {
+        if (text.empty()) return;
+        if (!composer.value.empty()) composer.value += "\n\n";
+        composer.value += text;
+        composer.cursor = (int)composer.value.size();
+        selectedBlocks.clear();
+        focusComposer();
+    }
+
     const TimelineRow* selectedRow() const {
         if (selectedBlock < 0 || selectedBlock >= static_cast<int>(blockRowIndex.size())) return nullptr;
         int ri = blockRowIndex[static_cast<size_t>(selectedBlock)];

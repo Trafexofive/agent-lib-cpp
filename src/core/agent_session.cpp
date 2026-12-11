@@ -638,12 +638,25 @@ void Agent::clearHistory() {
     bareTextReminded_ = false;
 }
 
-void Agent::undoLastInteraction() {
-    if (history_.size() >= 2) {
-        history_.pop_back();
-        history_.pop_back();
+bool Agent::popLastExchange() {
+    // Truncate history_ at the last User: line (the whole exchange goes).
+    int lastUser = -1;
+    for (int i = (int)history_.size() - 1; i >= 0; --i) {
+        if (history_[static_cast<size_t>(i)].rfind("User: ", 0) == 0) {
+            lastUser = i;
+            break;
+        }
     }
+    if (lastUser < 0) return false;
+    history_.resize(static_cast<size_t>(lastUser));
+    // Events: precise truncation when markers exist; unmarked (restored)
+    // sessions clear events and rebuild from history on next refresh.
+    if (!protocol_.popLastExchange())
+        protocol_.clear();
+    return true;
 }
+
+void Agent::undoLastInteraction() { popLastExchange(); }
 
 // ═══════════════════════════════════════════════════════════════════════
 // Tool Management

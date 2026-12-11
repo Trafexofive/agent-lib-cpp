@@ -197,6 +197,8 @@ class Agent {
     void saveStateCheckpoint(const std::string& sessionId) const;
     void clearHistory();
     void undoLastInteraction();
+    // Chat powers: drop the last user exchange from history + events.
+    bool popLastExchange();
 
     // ---- Tool management ----
     void addTool(tools::Tool tool);
