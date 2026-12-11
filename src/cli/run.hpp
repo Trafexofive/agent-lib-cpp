@@ -11,6 +11,7 @@
 #include "src/cli/session.hpp"
 #include "src/cli/provider_picker.hpp"
 #include "src/cli/manifest_resolve.hpp"
+#include "src/cli/engine_resolve.hpp"
 #include "src/core/agent.hpp"
 #include "src/manifest/agent_catalog.hpp"
 #include "src/manifest/manifest_loader.hpp"
@@ -171,10 +172,12 @@ static int cmdRun(CliConfig& cli) {
             dryCfg = ManifestLoader::loadAgentConfig(cli.manifestPath);
             ManifestLoader::loadEnv(cli.manifestPath, dryCfg);
             catalog::fixDefaultPromptPaths(dryCfg, cli.manifestDir);
-            if (cli.providerSet)
-                dryCfg.provider = cli.provider;
-            if (cli.modelSet)
-                dryCfg.model = cli.model;
+            {
+                auto choice = resolveEngine(cli, true, didResume,
+                                            dryCfg.provider, dryCfg.model);
+                dryCfg.provider = choice.provider;
+                dryCfg.model = choice.model;
+            }
             if (!cli.harnessPromptPath.empty()) {
                 std::string herr;
                 std::string hp =
@@ -286,10 +289,12 @@ static int cmdRun(CliConfig& cli) {
         //   4) config file / hardcoded — already in cli.* but must NOT beat (3)
         // Bug: didResume + cli.provider from ~/.config (opencode-go) used to
         // overwrite agent.yml free model → RegionError 403 on every -c.
-        if (cli.providerSet || cli.providerFromSession)
-            acfg.provider = cli.provider;
-        if (cli.modelSet || cli.modelFromSession)
-            acfg.model = cli.model;
+        {
+            auto choice = resolveEngine(cli, true, didResume,
+                                        acfg.provider, acfg.model);
+            acfg.provider = choice.provider;
+            acfg.model = choice.model;
+        }
         if (!cli.harnessPromptPath.empty()) {
             std::string herr;
             std::string hp =
@@ -317,21 +322,12 @@ static int cmdRun(CliConfig& cli) {
         } else if (!didResume) {
             acfg.name = "cortext-builtin-agent";
         }
-        // Builtin surface: session engine > config/cli defaults.
-        if (cli.providerSet || cli.providerFromSession || !cli.provider.empty())
-            acfg.provider = cli.provider;
-        if (cli.modelSet || cli.modelFromSession) {
-            acfg.model = cli.model;
-        } else if (!cli.model.empty() && !didResume) {
-            // Cold builtin launch may take config model; resume without session
-            // model keeps provider default via createProvider.
-            acfg.model = cli.model;
-        } else if (!cli.model.empty() && didResume && cli.modelFromSession) {
-            acfg.model = cli.model;
+        // Builtin surface: session engine > config/cli defaults (resolver).
+        {
+            auto choice = resolveEngine(cli, false, didResume, "", "");
+            acfg.provider = choice.provider;
+            acfg.model = choice.model;
         }
-        if (acfg.model.empty() && !cli.model.empty() &&
-            (cli.modelSet || cli.modelFromSession))
-            acfg.model = cli.model;
         if (!cli.harnessPromptPath.empty()) {
             std::string herr;
             std::string hp =

@@ -210,6 +210,15 @@ $(COMPACT_TEST_BIN): src/testing/compaction_test.cpp src/economy/compaction.hpp
 test-compaction: $(COMPACT_TEST_BIN)
 	./$(COMPACT_TEST_BIN)
 
+# CLI precedence gate (P9) — provider/model resolution order.
+CLI_PREC_TEST_BIN := $(BUILD_DIR)/cli-precedence-test
+$(CLI_PREC_TEST_BIN): src/testing/cli_precedence_test.cpp src/cli/engine_resolve.hpp src/cli/cli_types.hpp
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $< -o $@ $(LDFLAGS)
+
+test-cli-precedence: $(CLI_PREC_TEST_BIN)
+	./$(CLI_PREC_TEST_BIN)
+
 # Pill dock geometry gate — catches highlight/marker misalignment that
 # terminal captures cannot show (colour-only differences).
 PILL_TEST_BIN := $(BUILD_DIR)/pill-test
