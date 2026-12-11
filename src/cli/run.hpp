@@ -1,5 +1,6 @@
 #pragma once
-// run subcommand: agent execution, interactive pickers, manifest resolution.
+// run subcommand: agent execution (cmdRun). Picker + manifest resolution
+// live in provider_picker.hpp / manifest_resolve.hpp (CLI overhaul P5).
 
 #include <iostream>
 #include <string>
@@ -8,6 +9,8 @@
 #include "src/cli/options.hpp"
 #include "src/utils/ansi.hpp"
 #include "src/cli/session.hpp"
+#include "src/cli/provider_picker.hpp"
+#include "src/cli/manifest_resolve.hpp"
 #include "src/core/agent.hpp"
 #include "src/manifest/agent_catalog.hpp"
 #include "src/manifest/manifest_loader.hpp"
@@ -18,201 +21,6 @@
 #include "src/ui/app/mk3_tui_app.hpp"
 
 namespace cortex::mk3::cli {
-
-static bool endsWith(const std::string& s, const std::string& suffix) {
-    return s.size() >= suffix.size() &&
-           s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-// Interactive provider/model picker (fzf-style)
-// ═══════════════════════════════════════════════════════════════════════
-static bool interactivePicker(std::string& outProvider, std::string& outModel) {
-    // ── Gather providers (unchanged) ──
-    static const std::vector<std::pair<std::string, std::string>> providerInfo = {
-        {"deepseek", "DeepSeek API"},
-        {"openrouter", "OpenRouter"},
-        {"xai", "xAI / Grok"},
-        {"openai-codex", "OpenAI Codex"},
-        {"groq", "Groq"},
-        {"zen", "OpenCode Zen (free)"},
-        {"opencode-go", "OpenCode Go ($10/mo)"},
-        {"opencode", "OpenCode (alias→zen)"},
-        {"together", "Together AI"},
-        {"fireworks", "Fireworks AI"},
-        {"sambanova", "SambaNova"},
-        {"cerebras", "Cerebras"},
-        {"hyperbolic", "Hyperbolic"},
-        {"llm7", "LLM7"},
-        {"nvidia", "NVIDIA"},
-        {"ollama", "Ollama (local)"},
-        {"llamacpp", "llama.cpp (local, fast)"},
-    };
-    auto avail = providers::availableProviders();
-    std::vector<std::pair<std::string, std::string>> providers;
-    for (const auto& [name, desc] : providerInfo) {
-        if (std::find(avail.begin(), avail.end(), name) != avail.end())
-            providers.push_back({name, desc});
-    }
-    if (providers.empty()) {
-        std::cerr << "No providers available.\n";
-        return false;
-    }
-
-    // ── Provider selection (skip if already chosen) ──
-    if (outProvider.empty()) {
-        cli::ListPickerConfig cfg;
-        cfg.title = "Select Provider";
-        cfg.hint = "j/k or ↑↓ to navigate, Enter to select, Esc/q cancel";
-        int idx = cli::run_list_picker((int)providers.size(),
-                                       [&](int i, bool sel) {
-                                           const auto& [name, desc] = providers[(size_t)i];
-                                           std::ostringstream o;
-                                           std::string row = name + " — " + desc;
-                                           if (sel)
-                                               o << "\033[7;36m  " << row << "\033[0m";
-                                           else
-                                               o << "  " << row;
-                                           return o.str();
-                                       },
-                                       cfg);
-        if (idx < 0)
-            return false;
-        outProvider = providers[(size_t)idx].first;
-    }
-
-    // ── Model selection (unchanged business logic) ──
-    auto provider = providers::createProvider(outProvider, "");
-    if (!provider) {
-        std::cerr << "Failed to create provider: " << outProvider << "\n";
-        return false;
-    }
-    auto models = provider->listModels();
-    if (outProvider == "openrouter") {
-        std::vector<ILlmProvider::ModelInfo> freeOnly;
-        for (auto& m : models)
-            if (m.isFree)
-                freeOnly.push_back(m);
-        if (!freeOnly.empty())
-            models = std::move(freeOnly);
-    }
-    if (models.empty()) {
-        std::cerr << "No models available for " << outProvider
-                  << ". Use --model to specify one.\n";
-        return true;  // provider was selected, just no model list
-    }
-
-    std::vector<std::pair<std::string, std::string>> modelItems;
-    for (auto& m : models) {
-        std::string label = m.name.empty() ? m.id : m.name;
-        if (m.isFree)
-            label += " [free]";
-        label += " — " + std::to_string(m.contextWindow / 1000) + "K";
-        modelItems.push_back({m.id, label});
-    }
-
-    cli::ListPickerConfig mcfg;
-    mcfg.title = "Select Model — " + outProvider;
-    mcfg.hint = "j/k or ↑↓ to navigate, Enter to select, Esc/q cancel";
-    int midx = cli::run_list_picker(
-        (int)modelItems.size(),
-        [&](int i, bool sel) {
-            const auto& item = modelItems[(size_t)i];
-            std::ostringstream o;
-            if (sel)
-                o << "\033[7;36m  " << item.second << "\033[0m";
-            else
-                o << "  " << item.second;
-            return o.str();
-        },
-        mcfg);
-    if (midx < 0)
-        return false;
-    outModel = modelItems[(size_t)midx].first;
-    return true;
-}
-
-static bool validateExplicitModel(const std::string& providerName, const std::string& model,
-                                  const std::shared_ptr<ILlmProvider>& provider) {
-    if (model.empty())
-        return true;
-
-    auto models = provider->listModels();
-    if (models.empty())
-        return true;  // Provider cannot validate/catalog failed; defer to API.
-
-    std::vector<std::string> suggestions;
-    for (const auto& m : models) {
-        if (m.id == model)
-            return true;
-        if (endsWith(m.id, "/" + model) || m.id.find(model) != std::string::npos) {
-            if (suggestions.size() < 5)
-                suggestions.push_back(m.id);
-        }
-    }
-
-    std::cerr << "Error: model '" << model << "' is not listed for provider '" << providerName
-              << "'.\n";
-    if (!suggestions.empty()) {
-        std::cerr << "Did you mean:\n";
-        for (const auto& s : suggestions)
-            std::cerr << "  " << s << "\n";
-    }
-    std::cerr << "Run 'cortex-mk3 list --provider " << providerName
-              << "' to see valid model IDs.\n";
-    return false;
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-// Bare -m / --manifest: defer to the inkcell app's manifest browser
-// (hub launch) in interactive mode; keep the listing fallback non-TTY.
-// ═══════════════════════════════════════════════════════════════════════
-static bool resolveCliManifest(CliConfig& cli) {
-    if (cli.manifestPickerRequested && cli.manifestPath.empty()) {
-        if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
-            auto agents = catalog::discoverAgents(cli.manifestDir);
-            if (agents.empty()) {
-                std::cerr << "No agents found under manifests/agents.\n\nmanifests/ roots:\n";
-                for (const auto& [root, source] : catalog::manifestsSearchRoots(cli.manifestDir))
-                    std::cerr << "  [" << source << "] " << root << "\n";
-                std::cerr << "\nInstall:\n"
-                             "  $CORTEX_HOME/manifests/agents/<name>/agent.yml\n"
-                             "  ~/.config/cortex/manifests/agents/<name>/agent.yml\n"
-                             "List: cortex-mk3 list --agents\n";
-            } else {
-                std::cerr << "Agents (" << agents.size()
-                          << ") under manifests/ — re-run with -m <name> or a TTY:\n\n";
-                for (size_t i = 0; i < agents.size(); ++i) {
-                    for (const auto& line : catalog::formatOwnershipTree(agents[i], false))
-                        std::cerr << line << "\n";
-                    if (i + 1 < agents.size())
-                        std::cerr << "\n";
-                }
-            }
-            return false;
-        }
-        if (!cli.prompt.empty() && !cli.replMode) {
-            std::cerr << "Error: bare -m opens the manifest browser (interactive TUI). "
-                         "Use `-m <name>` with -p.\n";
-            return false;
-        }
-        return true;  // interactive app launches at the manifests surface
-    }
-    if (cli.manifestPath.empty())
-        return true;
-
-    std::string err;
-    std::string resolved =
-        catalog::resolveAgent(cli.manifestPath, cli.manifestDir, &err);
-    if (resolved.empty()) {
-        std::cerr << "Error: " << err << "\n";
-        return false;
-    }
-    if (resolved != cli.manifestPath)
-        std::cerr << "\033[2m[manifest]\033[0m " << cli.manifestPath << " → " << resolved << "\n";
-    cli.manifestPath = resolved;
-    return true;
-}
 
 // ═══════════════════════════════════════════════════════════════════════
 // Command: run (agent execution)
