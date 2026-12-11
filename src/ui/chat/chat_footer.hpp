@@ -261,7 +261,7 @@ inline void drawChatFooter(inkcell::Surface& surface, inkcell::Rect box,
         if (live || f.turnElapsedMs > 0)
             clock = footerFmtElapsed(f.turnElapsedMs);
         else {
-            std::string sid = suffix8(f.sessionId);
+        std::string sid = suffix8(f.sessionId);
             if (!sid.empty()) clock = sid;
         }
         int rw = putR(0, clock, dim);
@@ -446,6 +446,9 @@ inline void drawChatFooter(inkcell::Surface& surface, inkcell::Rect box,
             left += "  ·  ";
             left += f.manifestStem;
         }
+#ifdef CORTEX_BUILD_STAMP
+        left += "  \u00b7  b" CORTEX_BUILD_STAMP;
+#endif
         std::string sid = suffix8(f.sessionId);
         // Label the session id: an unlabelled 8-hex tail reads as stray
         // output ("30316127") rather than an identifier.

@@ -773,9 +773,16 @@ inline std::string relToRoot(const fs::path& file, const fs::path& root) {
 
 inline void pushUnique(std::map<std::string, ManifestEntry>& byKey, ManifestEntry e) {
     if (e.name.empty() && e.path.empty()) return;
-    std::string key = e.kind + ":" + (e.relPath.empty() ? e.path : e.relPath);
-    if (!byKey.count(key))
+    // Dedupe by kind+name: nested copies (coder-worker tools, staged agents)
+    // shadow top-level registrations in the hub list. Shortest relPath wins
+    // (top-level beats nested), first-seen breaks ties.
+    std::string key = e.kind + ":" + e.name;
+    auto it = byKey.find(key);
+    if (it == byKey.end()) {
         byKey[key] = std::move(e);
+    } else if (e.relPath.size() < it->second.relPath.size()) {
+        it->second = std::move(e);
+    }
 }
 
 inline ManifestEntry readYamlManifestMeta(const fs::path& path, const std::string& kindHint,

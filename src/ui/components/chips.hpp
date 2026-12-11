@@ -73,8 +73,18 @@ inline void drawTagChips(inkcell::Surface& s, int x, int y, int maxW,
 }
 
 // Soft elevated card background for selected rows (2-line cards on wide).
-inline void drawCardRow(inkcell::Surface& s, inkcell::Rect r, bool selected, bool active) {
-    auto bg = selected ? theme::panel_3() : theme::panel_bg();
+inline void drawCardRow(inkcell::Surface& s, inkcell::Rect r, bool selected, bool active,
+                        float selT = 1.f) {
+    auto bg = theme::panel_bg();
+    if (selected) {
+        // Animate the highlight in (120ms): lerp panel_bg -> panel_3.
+        float t = std::max(0.f, std::min(1.f, selT));
+        auto mixc = [](inkcell::Color a, inkcell::Color b, float t) {
+            auto m = [&](int x, int y) { return static_cast<int>(std::lround(x + (y - x) * t)); };
+            return inkcell::Color::rgb((uint8_t)m(a.r, b.r), (uint8_t)m(a.g, b.g), (uint8_t)m(a.b, b.b));
+        };
+        bg = theme::panel_3().with_bg(mixc(theme::panel_bg().bg, theme::panel_3().bg, t));
+    }
     s.fill(r, " ", bg);
     if (selected) {
         for (int i = 0; i < r.h; ++i)

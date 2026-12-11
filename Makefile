@@ -17,6 +17,11 @@ export
 
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -O2 -g -fPIC -MMD -MP
+BUILD_STAMP := $(shell git -C $(CURDIR) rev-parse --short HEAD 2>/dev/null)
+ifeq ($(BUILD_STAMP),)
+BUILD_STAMP := nogit
+endif
+CXXFLAGS += -DCORTEX_BUILD_STAMP=\"$(BUILD_STAMP)\"
 LDFLAGS  ?= -lcurl -ljsoncpp -lpthread -lreadline
 
 SRC_DIR   := src

@@ -109,6 +109,9 @@ struct DashboardState {
     // Sessions page: hide sub-agent sessions by default; toggle with u.
     // Persisted in ui.json (show_sub_sessions).
     bool showSubSessions = true;
+    // Selection-move animation clock (bg highlight ease, 120ms).
+    int64_t selAnimStartMs = 0;
+    int selAnimKey = -1;
 
     std::vector<session::SessionManager::SessionInfo> sessions;
     std::vector<catalog::ManifestEntry> manifests;

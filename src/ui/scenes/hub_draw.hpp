@@ -288,6 +288,20 @@ inline void MainScene::drawHome(inkcell::Surface& surface, inkcell::Rect frame) 
                      theme::italic_dim());
 }
 
+// Selection animation: returns 0..1 ease since the selection key changed.
+// Key encodes section+index so any list move restarts the highlight ease.
+inline float selAnimTFor(const model::DashboardState& dashIn, int key) {
+    // Anim clock is render state; updated through the const ref on purpose.
+    auto& dash = const_cast<model::DashboardState&>(dashIn);
+    const int64_t now = model::DashboardState::nowMs();
+    if (key != dash.selAnimKey) {
+        dash.selAnimKey = key;
+        dash.selAnimStartMs = now;
+    }
+    float t = static_cast<float>(now - dash.selAnimStartMs) / 120.f;
+    return std::max(0.f, std::min(1.f, t));
+}
+
 inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect frame) const {
     const auto& dash = model_->dashboard;
     const std::string& liveId = model_->activeSessionId;
@@ -412,7 +426,15 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         const bool active = !liveId.empty() && s.id == liveId;
         const bool armedRow = s.id == dash.armedSessionId && s.turnCount == 0;
 
-        auto rowBg = selected ? theme::panel_3() : active ? theme::panel_2() : theme::panel_bg();
+        auto rowBg = active ? theme::panel_2() : theme::panel_bg();
+        if (selected) {
+            float t = selAnimTFor(dash, static_cast<int>(dash.section) * 1000000 + dash.sessionIndex);
+            auto mixc = [](inkcell::Color a, inkcell::Color b, float tt) {
+                auto m = [&](int x, int y) { return static_cast<int>(std::lround(x + (y - x) * tt)); };
+                return inkcell::Color::rgb((uint8_t)m(a.r, b.r), (uint8_t)m(a.g, b.g), (uint8_t)m(a.b, b.b));
+            };
+            rowBg = theme::panel_3().with_bg(mixc(theme::panel_bg().bg, theme::panel_3().bg, t));
+        }
         surface.fill({frame.x, y, listW, 1}, " ", rowBg);
         if (selected) surface.text({frame.x, y}, "\u258c", theme::cyan().with_bg(rowBg.bg));
 
@@ -681,7 +703,7 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
 
         int rowX = frame.x + (selected ? nudge : (wasPrev ? -nudge / 2 : 0));
         int rowW = std::max(8, listW - (rowX - frame.x));
-        components::drawCardRow(surface, {rowX, y, rowW, 1}, selected, active);
+        components::drawCardRow(surface, {rowX, y, rowW, 1}, selected, active, selAnimTFor(dash, static_cast<int>(dash.section) * 1000000 + dash.manifestIndex));
         components::kindChip(surface, rowX + 2, y, m.kind, selected);
 
         std::string name = std::string(active ? "● " : "  ") + m.name;
@@ -988,7 +1010,7 @@ inline void MainScene::drawKindRegistry(inkcell::Surface& surface, inkcell::Rect
     for (int i = start; i < (int)items.size() && y < listBottom; ++i) {
         const auto& m = *items[static_cast<size_t>(i)];
         bool selected = (i == sel);
-        components::drawCardRow(surface, {frame.x, y, listW, 1}, selected, false);
+        components::drawCardRow(surface, {frame.x, y, listW, 1}, selected, false, selAnimTFor(dash, static_cast<int>(dash.section) * 1000000 + dash.manifestIndex));
         components::kindChip(surface, frame.x + 2, y, m.kind, selected);
         std::string name = std::string(selected ? "› " : "  ") + m.name;
         if (selected) name += "  ↵ open";

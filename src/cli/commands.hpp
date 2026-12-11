@@ -16,6 +16,9 @@ namespace cortex::mk3::cli {
 static int cmdVersion() {
     std::cout << "cortex-mk3 v" << VERSION << "\n"
               << "  Build: " << __DATE__ << " " << __TIME__ << "\n"
+#ifdef CORTEX_BUILD_STAMP
+              << "  Commit: " << CORTEX_BUILD_STAMP << "\n"
+#endif
               << "  Standard: C++17\n"
               << "  Protocol: MK3 Agent Protocol v3\n";
     return 0;
