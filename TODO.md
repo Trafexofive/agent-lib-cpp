@@ -96,3 +96,35 @@ migration + manifest audit. Detail and invariants: `docs/COMPACTION_PLAN.md`.
 - FPS counts presents, not smoothness. Idle correctly presents little.
 - `make test-pill` exists because pill misalignment is a colour-only difference
   that terminal captures cannot show. Same reasoning for `make test-compaction`.
+
+## 5. Frontend backlog (operator steers — NEVER DROP, verify visually)
+
+- [ ] **Chat alt/WIP view clone**: second chat rendering view (operator picked
+      the WIP clone direction). Toggle between views; same rows, different
+      composition. Calendar-grade, dynamic layout.
+- [ ] **Chat context powers**: undo/pop last block, multi-select rows,
+      V-line pipe (visual selection → send/pipe), `/ask` on highlighted text.
+- [ ] **Artifacts frontend/UX**: browse/preview/diff/export artifacts from the
+      TUI (today: files on disk + pi-side tools only).
+- [ ] **Infinite 2D context canvas**: spatial graph view of session context
+      (nodes = blocks, pan/zoom), per calendar canvas patterns.
+- [ ] **Per-page composition overhaul** (Manifests/Tools/Relics/Workflows/
+      Settings): Sessions-standard dynamic layout tiers, no squeezed panes,
+      no box-corner chrome. Settings options audit done 2026-12-11; page
+      composition itself pending.
+- [ ] **Relics deep inspector**: live endpoint probe/actions from the detail
+      card (health field/dot landed; operations/viewer pending).
+- [ ] **Workflows power**: run/manage/inspect beyond canvas viewing;
+      ownership visibility landed (standalone vs owned-by, any kind).
+- [ ] **Selection animation everywhere**: landed for manifest/session/kind
+      lists (120ms bg ease); extend to any remaining list surfaces.
+
+## 6. Platform backlog
+
+- [ ] **Pi harness Phases 1–10 remainder** (~/.pi/agent/OVERHAUL_PLAN.md):
+      tool registry tests, command flags/JSON, footer/HUD, compaction guard,
+      artifact viewers, agent lifecycle, memory graph, web-search granularity,
+      relic registry, config validation. Ask-cards layout polish included.
+- [ ] **DeepSearch**: exercise diagram-junky end-to-end on a comparative
+      question; consider `/deepsearch` entry point.
+- [ ] **Compaction B1/B2/B3/B4, C3, D, F** (plan_todo steps 11–15).
