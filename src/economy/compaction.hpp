@@ -8,9 +8,11 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <map>
 #include <sstream>
+#include <set>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -496,6 +498,7 @@ struct CompactResult {
     bool didCompact = false;
     int dropped = 0;
     int kept = 0;
+    long long durationUs = 0;  // A7 measured wall time of this call
     std::map<std::string, int> droppedByClass;  // A3/A7 measured per class
     std::map<std::string, int> elidedByClass;
     // Measured, not extrapolated (plan A7). Sizes are of the real vectors;
@@ -561,6 +564,7 @@ inline bool shouldTrigger(const CompactionConfig& cfg, size_t promptTokens, int 
 // Compact a full history vector. Returns filtered/transformed lines (same order).
 inline CompactResult compactHistory(const std::vector<std::string>& history,
                                     const CompactionConfig& cfg) {
+    const auto t0 = std::chrono::steady_clock::now();
     CompactResult r;
     if (!cfg.enabled || history.empty()) {
         r.lines = history;
@@ -682,6 +686,7 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     for (const auto& h : history) r.bytesBefore += h.size();
     r.tokensBefore = estimateTokens(history);
 
+    std::set<std::string> elidedIds;  // A4.4 paired-marker tracking
     std::ostringstream arch;
     if (cfg.archiveEnabled && cfg.archiveSink != "none") {
         arch << "# compact archive\n\n";
@@ -698,7 +703,26 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
             }
             continue;
         }
-        const std::string transformed = transformLine(history[i], cfg);
+        std::string transformed = transformLine(history[i], cfg);
+        // A4.4: when both members of a pair are elided, the second carries
+        // ONE paired marker referencing the pair instead of a second byte
+        // accounting marker (the action line already reported the loss).
+        {
+            const std::string cid = correlationId(history[i]);
+            const bool thisElided = transformed.size() < history[i].size();
+            if (!cid.empty() && thisElided && elidedIds.count(cid)) {
+                const size_t mpos = transformed.find("[elided ");
+                if (mpos != std::string::npos) {
+                    const size_t mend = transformed.find(']', mpos);
+                    if (mend != std::string::npos)
+                        transformed = transformed.substr(0, mpos) +
+                                      "[elided with paired id=" + cid + "]" +
+                                      transformed.substr(mend + 1);
+                }
+            } else if (!cid.empty() && thisElided) {
+                elidedIds.insert(cid);
+            }
+        }
         if (transformed.size() < history[i].size()) {
             r.elidedLines++;
             r.elidedByClass[sourceClassName(
@@ -741,6 +765,9 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     if (cfg.archiveEnabled && cfg.archiveSink != "none" && r.dropped > 0)
         r.archiveBody = arch.str();
 
+    r.durationUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                       std::chrono::steady_clock::now() - t0)
+                       .count();
     return r;
 }
 

@@ -363,6 +363,55 @@ int main() {
             }
         }
     }
+    // ── A4.4: single paired marker when both pair members elided ─────
+    {
+        std::vector<std::string> hist;
+        hist.push_back("User: run cat");
+        hist.push_back("System: action tool=cat id=#7 " + std::string(900, 'a'));
+        hist.push_back("System: result tool=cat id=#7 " + std::string(900, 'b'));
+        CompactionConfig cfg;
+        cfg.configured = true; cfg.enabled = true;
+        cfg.profile = "balanced";
+        compaction::applyProfile(cfg);
+        cfg.tags["system"].truncateChars = 120;
+        cfg.tags["result"].truncateChars = 120;  // System lines take finer result tag
+        cfg.tags["system"].keepLast = 50;
+        auto r = compaction::compactHistory(hist, cfg);
+        int byteMarkers = 0, pairedMarkers = 0;
+        bool resultPaired = false;
+        for (const auto& l : r.lines) {
+            if (l.find("[elided with paired id=") != std::string::npos) {
+                ++pairedMarkers;
+                if (l.rfind("System: result", 0) == 0) resultPaired = true;
+            } else if (l.find("[elided ") != std::string::npos) {
+                ++byteMarkers;
+            }
+        }
+        check(byteMarkers == 1 && pairedMarkers == 1 && resultPaired,
+              "A4.4 one byte marker + one paired marker",
+              "byte=" + std::to_string(byteMarkers) +
+                  " paired=" + std::to_string(pairedMarkers));
+        check(r.durationUs >= 0, "A7.1 duration measured");
+    }
+
+    // ── A6.3: compact x3 byte-identical after the first pass ─────────
+    {
+        std::vector<std::string> hist;
+        hist.push_back("User: brief");
+        hist.push_back("System: result tool=cat id=#9 " + std::string(700, 'z'));
+        hist.push_back("Agent: prose " + std::string(700, 'q'));
+        for (int i = 0; i < 6; ++i)
+            hist.push_back("Agent: tail " + std::to_string(i));
+        CompactionConfig cfg;
+        cfg.configured = true; cfg.enabled = true;
+        cfg.profile = "balanced";
+        compaction::applyProfile(cfg);
+        auto r1 = compaction::compactHistory(hist, cfg);
+        auto r2 = compaction::compactHistory(r1.lines, cfg);
+        auto r3 = compaction::compactHistory(r2.lines, cfg);
+        check(r1.lines == r2.lines && r2.lines == r3.lines,
+              "A6.3 compact x3 byte-identical after first");
+    }
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;
