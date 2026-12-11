@@ -79,7 +79,7 @@ std::string execStreaming(const Json::Value& p,
     spec.stdinText = p.get("stdin", "").asString();
     spec.env = parseEnv(p);
     spec.clearEnv = p.get("clear_env", false).asBool();
-    int timeoutSec = p.get("timeout", 30).asInt();
+    int timeoutSec = p.get("timeout", 300).asInt();  // builds/tests need minutes; override per-call
     spec.timeoutMs = p.isMember("timeout_ms") ? p["timeout_ms"].asInt() : timeoutSec * 1000;
     spec.timeoutMs = std::clamp(spec.timeoutMs, 1, 600000);
     int maxBytes = std::clamp(p.get("max_bytes", 512 * 1024).asInt(), 1, 10 * 1024 * 1024);

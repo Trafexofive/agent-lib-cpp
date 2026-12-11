@@ -47,8 +47,8 @@ input_schema:
       default: false
     timeout:
       type: integer
-      description: "Timeout in seconds, clamped to 1..600"
-      default: 30
+      description: "Timeout in seconds, clamped to 1..600 (default 300: builds/tests)"
+      default: 300
     timeout_ms:
       type: integer
       description: "Timeout in milliseconds, overrides timeout"
