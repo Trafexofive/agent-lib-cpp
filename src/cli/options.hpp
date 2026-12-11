@@ -17,6 +17,7 @@
 
 #include "src/cli/cli_types.hpp"
 #include "src/providers/factory.hpp"
+#include "src/cli/cli_flags.hpp"
 
 namespace cortex::mk3::cli {
 
@@ -131,14 +132,8 @@ Flags:
 }
 
 void printHelpList() {
-    std::cout << R"(Usage: cortex-mk3 list [flags]
-
-Flags:
-  --providers        List available providers
-  --models [name]    List models for a provider (or all)
-  --tools            List available tools
-  --agents           List agents under manifests/ with ownership trees
-)";
+    std::cout << "Usage: cortex-mk3 list [flags]\n\nFlags:\n";
+    std::cout << scopeHelpText(ScopeList);
 }
 
 void printHelpConfig() {
@@ -299,44 +294,53 @@ static CliConfig parseArgs(int argc, char* argv[]) {
 
     if (argc >= 2 && std::string(argv[1]) == "list") {
         cli.command = "list";
-        for (int i = 2; i < argc; i++) {
-            std::string arg = argv[i];
-            if (arg == "--providers" || arg == "-L") {
-                cli.listProviders = true;
-            } else if (arg.rfind("--provider=", 0) == 0) {
-                cli.provider = arg.substr(std::string("--provider=").size());
-                cli.providerSet = true;
-                cli.listModels = true;
-                cli.listModelsProvider = cli.provider;
-            } else if (arg == "--provider") {
-                if (i + 1 < argc && argv[i + 1][0] != '-') {
-                    cli.provider = argv[++i];
-                    cli.providerSet = true;
-                    cli.listModels = true;
-                    cli.listModelsProvider = cli.provider;
-                } else {
-                    cli.listProviders = true;
-                }
-            } else if (arg == "--models" || arg == "-l") {
-                cli.listModels = true;
-                if (i + 1 < argc && argv[i + 1][0] != '-')
-                    cli.listModelsProvider = argv[++i];
-            } else if (arg.rfind("--models=", 0) == 0) {
-                cli.listModels = true;
-                cli.listModelsProvider = arg.substr(std::string("--models=").size());
-            } else if (arg == "--tools" || arg == "-t") {
-                cli.listTools = true;
-            } else if (arg == "--agents") {
-                cli.listAgents = true;
-            } else if (arg == "--sessions") {
-                cli.listSessionsFlag = true;
-            } else if (arg == "--help" || arg == "-h") {
-                cli.showHelp = true;
-            }
+        // Registry-driven parse (CLI overhaul P3/P4): table + shorts come
+        // from cliFlags() scope=List, plus the global --provider flag
+        // appended (list --provider[=X] = models-for-X semantics).
+        std::vector<option> table;
+        std::string shorts;
+        buildScopeOpts(ScopeList, table, shorts);
+        if (const CliFlag* pf = findFlag(CliFlagId::Provider)) {
+            option po{pf->longName, optional_argument, nullptr,
+                      static_cast<int>(pf->id)};
+            table.insert(table.end() - 1, po);
+            shorts += "P::";
         }
+        table.insert(table.end() - 1, option{"help", no_argument, nullptr, 'h'});
+        shorts += "h";
+        std::vector<char*> subArgv;
+        subArgv.push_back(argv[0]);
+        for (int i = 2; i < argc; ++i) subArgv.push_back(argv[i]);
+        subArgv.push_back(nullptr);
+        const int subArgc = static_cast<int>(subArgv.size()) - 1;
+        optind = 1;
+        bool sawBareProvider = false;
+        int opt;
+        while ((opt = getopt_long(subArgc, subArgv.data(), shorts.c_str(),
+                                   table.data(), nullptr)) != -1) {
+            if (opt == 'h')
+                cli.showHelp = true;
+            else if (opt == static_cast<int>(CliFlagId::Provider) && !optarg)
+                sawBareProvider = true;
+            else
+                applyFlag(cli, static_cast<CliFlagId>(opt), optarg);
+        }
+        // Preserve the old hand-parser semantics: `--models <name>` with a
+        // separate token consumes it as the provider name.
+        if (sawBareProvider && !cli.listModels && optind < subArgc &&
+            subArgv[optind][0] != '-') {
+            // `list --provider <name>`: models for that provider (legacy
+            // hand-parser semantics; --provider=<name> takes the fast path).
+            cli.listProviders = false;
+            applyFlag(cli, CliFlagId::Provider, subArgv[optind]);
+        } else if (sawBareProvider && !cli.listModels) {
+            applyFlag(cli, CliFlagId::Provider, nullptr);
+        }
+        if (cli.listModels && cli.listModelsProvider.empty() &&
+            optind < subArgc && subArgv[optind][0] != '-')
+            cli.listModelsProvider = subArgv[optind];
         return cli;
     }
-
     int opt;
     bool sawProviderFlag = false;
     bool providerFlagHadArg = false;
@@ -422,7 +426,7 @@ static CliConfig parseArgs(int argc, char* argv[]) {
                 cli.sessionBanner = false;
                 break;
             case 1020:
-                cli.listSessionsFlag = true;
+                applyFlag(cli, CliFlagId::ListSessions, nullptr);
                 break;
             case 'n':
                 cli.dryRun = true;
@@ -451,7 +455,7 @@ static CliConfig parseArgs(int argc, char* argv[]) {
                 }
                 break;
             case 1021:
-                cli.listAgents = true;
+                applyFlag(cli, CliFlagId::ListAgents, nullptr);
                 break;
             case 'H':
                 cli.harnessPromptPath = optarg;
@@ -511,15 +515,13 @@ static CliConfig parseArgs(int argc, char* argv[]) {
 
             // List
             case 'L':
-                cli.listProviders = true;
+                applyFlag(cli, CliFlagId::ListProviders, nullptr);
                 break;
             case 'l':
-                cli.listModels = true;
-                if (optarg)
-                    cli.listModelsProvider = optarg;
+                applyFlag(cli, CliFlagId::ListModels, optarg);
                 break;
             case 't':
-                cli.listTools = true;
+                applyFlag(cli, CliFlagId::ListTools, nullptr);
                 break;
 
             // Config
