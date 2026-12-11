@@ -161,6 +161,10 @@ int main() {
         auto cfg = aggressiveConfig();
         cfg.tags["system"].keep = "tail";
         cfg.tags["system"].keepLast = 1;
+        // A3: unarchived Source lines never drop — enable the archive so
+        // tail-drop is truthful and pairing rescue is what keeps the pair.
+        cfg.archiveEnabled = true;
+        cfg.archiveSink = "artifact";
         auto r = compaction::compactHistory(hist, cfg);
 
         bool actionKept = false, resultKept = false;
@@ -305,6 +309,59 @@ int main() {
                   std::string::npos,
               "A2.3 marker reports true total",
               compaction::humanBytes(10000));
+    }
+    // ── A3.5: class x profile protection matrix ───────────────────────
+    {
+        auto countPrefix = [](const std::vector<std::string>& ls,
+                              const char* pfx) {
+            int n = 0;
+            for (const auto& l : ls)
+                if (l.rfind(pfx, 0) == 0) ++n;
+            return n;
+        };
+        auto countIn = [](const std::string& hay, const char* needle) {
+            int n = 0;
+            for (size_t pos = 0; (pos = hay.find(needle, pos)) != std::string::npos;
+                 pos += std::string(needle).size())
+                ++n;
+            return n;
+        };
+        std::vector<std::string> hist;
+        for (int i = 0; i < 8; ++i) hist.push_back("User: instruction " + std::to_string(i));
+        for (int i = 0; i < 4; ++i) hist.push_back("Parent(parent): brief " + std::to_string(i));
+        for (int i = 0; i < 20; ++i)
+            hist.push_back("System: result tool=cat body-" + std::to_string(i) +
+                           " " + std::string(300, 's'));
+        for (int i = 0; i < 20; ++i)
+            hist.push_back("Agent: prose " + std::to_string(i));
+        for (int i = 0; i < 3; ++i)
+            hist.push_back("System: [elided 1KB of 2KB]");
+        const int nUser = 8, nParent = 4, nSource = 20;
+        for (const char* prof : {"trim", "light", "balanced", "aggressive", "archive_first"}) {
+            CompactionConfig cfg;
+            cfg.configured = true;
+            cfg.enabled = true;
+            cfg.profile = prof;
+            compaction::applyProfile(cfg);
+            auto r = compaction::compactHistory(hist, cfg);
+            const bool archOn = cfg.archiveEnabled && cfg.archiveSink != "none";
+            int keptSrc = countPrefix(r.lines, "System: result");
+            int archSrc = archOn ? countIn(r.archiveBody, "System: result") : 0;
+            check(countPrefix(r.lines, "User: ") == nUser &&
+                      countPrefix(r.lines, "Parent(") == nParent,
+                  (std::string("A3.5 ") + prof + ": instructions intact").c_str(),
+                  std::to_string(countPrefix(r.lines, "User: ")) + "+" +
+                      std::to_string(countPrefix(r.lines, "Parent(")));
+            if (archOn) {
+                check(keptSrc + archSrc == nSource,
+                      (std::string("A3.5 ") + prof + ": source kept-or-archived").c_str(),
+                      std::to_string(keptSrc) + "+" + std::to_string(archSrc));
+            } else {
+                check(keptSrc == nSource,
+                      (std::string("A3.5 ") + prof + ": source never dropped unarchived").c_str(),
+                      std::to_string(keptSrc));
+            }
+        }
     }
     // ── A8: atomic archive write + index ───────────────────────────────
     {

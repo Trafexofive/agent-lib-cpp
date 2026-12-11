@@ -376,7 +376,47 @@ inline bool isElisionMarker(const std::string& s) {
            s.find("[COMPACTED]") != std::string::npos ||
            s.find("<context_ledger>") != std::string::npos;
 }
-inline std::string correlationId(const std::string& s) {
+
+
+// A3: source-of-truth protection classes. Instruction = operator/parent
+// brief (inviolable). Source = tool results / file reads / command output
+// (arrive as System: lines; never dropped while unarchived — dropping is
+// only truthful when the archive keeps the body addressable). Narrative =
+// agent prose incl. thoughts (drop-eligible). Chrome = generated markers
+// and notes (regenerated, always droppable, never protected).
+// never_drop (A3.4) is an ADDITIVE user list on top of these classes.
+enum class SourceClass { Instruction, Source, Narrative, Chrome };
+
+inline const char* sourceClassName(SourceClass c) {
+    switch (c) {
+        case SourceClass::Instruction: return "instruction";
+        case SourceClass::Source: return "source";
+        case SourceClass::Narrative: return "narrative";
+        case SourceClass::Chrome: return "chrome";
+    }
+    return "narrative";
+}
+
+inline SourceClass classifySourceClass(const std::string& h, LineKind lk) {
+    // Chrome first: a marker/note body must never inherit Source protection
+    // from its Agent:/System: prefix.
+    std::string body = h;
+    for (const char* pfx : {"Agent: ", "System: ", "User: ", "Parent: "}) {
+        const std::string p(pfx);
+        if (body.rfind(p, 0) == 0) { body = body.substr(p.size()); break; }
+    }
+    if (body.rfind("[elided ", 0) == 0 || body.rfind("[COMPACTED]", 0) == 0 ||
+        body.rfind("<context_ledger>", 0) == 0)
+        return SourceClass::Chrome;
+    switch (lk) {
+        case LineKind::User:
+        case LineKind::Parent: return SourceClass::Instruction;
+        case LineKind::System: return SourceClass::Source;
+        case LineKind::Agent:
+        case LineKind::Other: return SourceClass::Narrative;
+    }
+    return SourceClass::Narrative;
+}inline std::string correlationId(const std::string& s) {
     auto readTok = [&](size_t from) -> std::string {
         std::string out;
         for (size_t i = from; i < s.size(); ++i) {
@@ -456,6 +496,8 @@ struct CompactResult {
     bool didCompact = false;
     int dropped = 0;
     int kept = 0;
+    std::map<std::string, int> droppedByClass;  // A3/A7 measured per class
+    std::map<std::string, int> elidedByClass;
     // Measured, not extrapolated (plan A7). Sizes are of the real vectors;
     // token figures come from the same estimator the triggers use.
     size_t bytesBefore = 0;
@@ -536,6 +578,18 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
         // it leaves the model free to invent a cause. Never dropped; it may
         // still be length-limited by the elision marker above.
         const LineKind kind = classifyLine(history[i]);
+        const SourceClass sclass = classifySourceClass(history[i], kind);
+        // Chrome is regenerated: never protected by class rules. (An
+        // additive never_drop hit above may still protect such a line.)
+        if (sclass == SourceClass::Chrome) {
+            byKind[kindName(kind)].push_back(i);
+            continue;
+        }
+        // A3: Source lines are never dropped while unarchived. With an
+        // archive sink the body stays addressable, so tail-drop is truthful.
+        if (sclass == SourceClass::Source &&
+            !(cfg.archiveEnabled && cfg.archiveSink != "none"))
+            protect[i] = true;
         if (kind == LineKind::System && looksLikeErrorResult(history[i]))
             protect[i] = true;
         // P4, absolute: operator and parent instructions are never dropped and
@@ -636,6 +690,8 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     for (size_t i = 0; i < history.size(); ++i) {
         if (!keep[i]) {
             r.dropped++;
+            r.droppedByClass[sourceClassName(
+                classifySourceClass(history[i], classifyLine(history[i])))]++;
             if (cfg.archiveEnabled && cfg.archiveSink != "none") {
                 arch << "## dropped [" << kindName(classifyLine(history[i])) << "]\n\n";
                 arch << history[i] << "\n\n";
@@ -643,7 +699,11 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
             continue;
         }
         const std::string transformed = transformLine(history[i], cfg);
-        if (transformed.size() < history[i].size()) r.elidedLines++;
+        if (transformed.size() < history[i].size()) {
+            r.elidedLines++;
+            r.elidedByClass[sourceClassName(
+                classifySourceClass(history[i], classifyLine(history[i])))]++;
+        }
         r.lines.push_back(transformed);
         r.kept++;
     }
