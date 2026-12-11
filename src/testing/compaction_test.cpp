@@ -510,6 +510,45 @@ int main() {
         check(!rr.summaryPending && rr.summarySlice.empty(),
               "C3 rules mode has no slice");
     }
+    // ── B3.1: unknown keys + contradictions are loud load errors ─────
+    {
+        CompactionConfig bad;
+        bad.profile = "trim";
+        bad.outputMode = "summarize_llm";
+        bad.triggerContextPct = 1.7;
+        bad.filter.tags["agent"] = CompactionTagPolicy{"tail", -2, 0, true};
+        auto errs = compaction::validateCompactionConfig(bad);
+        std::string joined;
+        for (auto& e : errs) joined += e + ";";
+        check(contains(joined, "contradiction: trim profile forbids"),
+              "B3.1 trim+llm contradiction named");
+        check(contains(joined, "context_pct out of"), "B3.1 bad pct named");
+        check(contains(joined, "negative keep_last"), "B3.1 negative keep_last named");
+        // Loader: unknown top-level key reported with file:line.
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path dir = fs::temp_directory_path(ec) / "cortex_b31_test";
+        fs::create_directories(dir, ec);
+        const fs::path yml = dir / "agent.yml";
+        {
+            std::ofstream out(yml);
+            out << "kind: Agent\n"
+                << "name: b31-probe\n"
+                << "runtime:\n"
+                << "  compaction:\n"
+                << "    enabled: true\n"
+                << "    bogus_key: 42\n"
+                << "    profile: balanced\n";
+        }
+        auto loaded = ManifestLoader::loadAgentConfig(yml.string());
+        std::string ljoined;
+        for (auto& e : loaded.compaction.validationErrors) ljoined += e + ";";
+        check(contains(ljoined, "unknown compaction key 'bogus_key'"),
+              "B3.1 unknown key named", ljoined);
+        check(contains(ljoined, yml.string() + ":"),
+              "B3.1 error carries file:line", ljoined);
+        fs::remove_all(dir, ec);
+    }
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;

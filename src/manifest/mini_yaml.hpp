@@ -18,13 +18,17 @@ class ManifestYaml {
         std::string value;
         std::vector<Node> children;
         bool isList = false;
+        int line = 0;  // 1-based source line (0 = unknown)
     };
 
     static Node parse(const std::string& yaml) {
         std::vector<std::string> lines;
+        std::vector<int> lineNos;
         std::istringstream ss(yaml);
         std::string line;
+        int lineNo = 0;
         while (std::getline(ss, line)) {
+            ++lineNo;
             if (!line.empty() && line.back() == '\r')
                 line.pop_back();
             size_t firstNonWs = line.find_first_not_of(" \t");
@@ -33,10 +37,11 @@ class ManifestYaml {
             if (line[firstNonWs] == '#')
                 continue;  // full-line comment
             lines.push_back(stripInlineComment(line));
+            lineNos.push_back(lineNo);
         }
         Node root;
         root.key = "root";
-        parseLines(root, lines, 0, 0);
+        parseLines(root, lines, 0, 0, &lineNos);
         return root;
     }
 
@@ -179,7 +184,7 @@ class ManifestYaml {
     }
 
     static size_t parseLines(Node& parent, const std::vector<std::string>& lines, size_t idx,
-                             int indent) {
+                             int indent, const std::vector<int>* lineNos = nullptr) {
         while (idx < lines.size()) {
             const auto& line = lines[idx];
             int lineIndent = 0;
@@ -192,6 +197,7 @@ class ManifestYaml {
 
             if (trimmed.rfind("- ", 0) == 0) {
                 Node item;
+                if (lineNos && idx < lineNos->size()) item.line = (*lineNos)[idx];
                 item.isList = true;
                 item.value = trimQuotes(trimmed.substr(2));
                 size_t colon = item.value.find(": ");
@@ -199,10 +205,11 @@ class ManifestYaml {
                     item.key = item.value.substr(0, colon);
                     item.value = item.value.substr(colon + 2);
                 }
-                idx = parseLines(item, lines, idx + 1, lineIndent + 2);
+                idx = parseLines(item, lines, idx + 1, lineIndent + 2, lineNos);
                 parent.children.push_back(item);
             } else if (trimmed.find(": ") != std::string::npos || trimmed.back() == ':') {
                 Node kv;
+                if (lineNos && idx < lineNos->size()) kv.line = (*lineNos)[idx];
                 size_t colon = trimmed.find(": ");
                 std::string rawValue;
                 if (colon != std::string::npos) {
@@ -334,7 +341,7 @@ class ManifestYaml {
                            lines[idx + 1][nextIndent] == ' ')
                         nextIndent++;
                     if (nextIndent > lineIndent) {
-                        idx = parseLines(kv, lines, idx + 1, nextIndent);
+                        idx = parseLines(kv, lines, idx + 1, nextIndent, lineNos);
                         parent.children.push_back(kv);
                         continue;
                     }

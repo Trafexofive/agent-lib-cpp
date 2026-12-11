@@ -62,6 +62,18 @@ inline bool isKnownKeepValue(const std::string& keep) {
     return keep == "all" || keep == "tail" || keep == "none";
 }
 
+// B3.1: known top-level keys of a compaction:/trim: block.
+inline bool isKnownCompactionKey(const std::string& key) {
+    static const char* kKnown[] = {"enabled", "profile", "trigger", "cooldown",
+                                   "policy", "filter", "overrides", "output",
+                                   "archive", "subagents", "tail", "cap",
+                                   "history_cap", "every_turns",
+                                   "max_turns_per_cycle", nullptr};
+    for (int i = 0; kKnown[i]; ++i)
+        if (key == kKnown[i]) return true;
+    return false;
+}
+
 inline std::vector<std::string> validateCompactionConfig(
     const CompactionConfig& cfg) {
     std::vector<std::string> errs;
@@ -72,10 +84,17 @@ inline std::vector<std::string> validateCompactionConfig(
         if (cfg.profile == kProfiles[i]) profOk = true;
     if (!profOk)
         errs.push_back("unknown compaction profile '" + cfg.profile + "'");
+    if (cfg.profile == "trim" && cfg.outputMode == "summarize_llm")
+        errs.push_back("contradiction: trim profile forbids summarize_llm");
+    if (cfg.triggerContextPct < 0.0 || cfg.triggerContextPct > 1.0)
+        errs.push_back("trigger context_pct out of [0,1]: " +
+                       std::to_string(cfg.triggerContextPct));
     auto checkPol = [&](const std::string& where, const CompactionTagPolicy& pol) {
         if (!isKnownKeepValue(pol.keep))
             errs.push_back("tag '" + where + "' has unknown keep='" + pol.keep +
                            "' (want all|tail|none)");
+        if (pol.keepLast < 0)
+            errs.push_back("tag '" + where + "' has negative keep_last");
     };
     checkPol("default", cfg.filter.defaultPolicy);
     for (const auto& [key, pol] : cfg.filter.tags) {

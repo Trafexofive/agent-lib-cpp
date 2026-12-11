@@ -88,7 +88,8 @@ class ManifestLoader {
     // Parse a compaction:/compacting: node into CompactionConfig.
     // Used for both runtime.compaction (preferred) and top-level alias.
     static void parseCompactionBlock(const ManifestYaml::Node& compactNode,
-                                     CompactionConfig& out) {
+                                     CompactionConfig& out,
+                                     const std::string& sourcePath = "") {
         out.configured = true;
         std::string en = ManifestYaml::get(compactNode, "enabled", "true");
         out.enabled = promptFlagEnabled(en);
@@ -307,7 +308,20 @@ class ManifestLoader {
             for (const auto& e : errs) {
                 out.validationErrors.push_back(e);
                 std::cerr << "[manifest] compaction: " << e
-                          << " - entry ignored\n";
+                              << " - entry ignored\n";
+            }
+            // B3.1: unknown top-level keys are load errors with file:line.
+            for (const auto& child : compactNode.children) {
+                if (child.key.empty()) continue;
+                if (!compaction::isKnownCompactionKey(child.key)) {
+                    std::string err = "unknown compaction key '" + child.key + "'";
+                    if (!sourcePath.empty())
+                        err += " at " + sourcePath + ":" +
+                               std::to_string(child.line);
+                    out.validationErrors.push_back(err);
+                    std::cerr << "[manifest] compaction: " << err
+                              << " - entry ignored\n";
+                }
             }
             for (auto it = out.filter.tags.begin(); it != out.filter.tags.end();) {
                 if (!compaction::isKnownTagKey(it->first) ||
@@ -321,7 +335,8 @@ class ManifestLoader {
         }
     }
 
-    static void parseTrimBlock(const ManifestYaml::Node& n, TrimConfig& out, AgentConfig& cfg) {
+    static void parseTrimBlock(const ManifestYaml::Node& n, TrimConfig& out, AgentConfig& cfg,
+                             const std::string& sourcePath = "") {
         out.configured = true;
         std::string en = ManifestYaml::get(n, "enabled", "true");
         out.enabled = promptFlagEnabled(en);
@@ -359,7 +374,7 @@ class ManifestLoader {
         if (out.enabled && (policy || hasTrig || ManifestYaml::find(n, "overrides"))) {
             out.filterEnabled = true;
             CompactionConfig tmp;
-            parseCompactionBlock(n, tmp);
+            parseCompactionBlock(n, tmp, sourcePath);
             tmp.outputMode = "summarize_rules";
             tmp.archiveEnabled = false;
             if (tmp.profile.empty() && tmp.filter.tags.empty()) {
@@ -769,7 +784,7 @@ class ManifestLoader {
                     compactNode = ManifestYaml::find(root, "compacting");
             }
             if (compactNode)
-                parseCompactionBlock(*compactNode, cfg.compaction);
+                parseCompactionBlock(*compactNode, cfg.compaction, manifestPath);
         }
 
         // trim: peer of compaction: (0-LLM ctx-clean + tail). Preferred under runtime.
@@ -781,7 +796,7 @@ class ManifestLoader {
             if (!trimNode)
                 trimNode = ManifestYaml::find(root, "trim");
             if (trimNode)
-                parseTrimBlock(*trimNode, cfg.trim, cfg);
+                parseTrimBlock(*trimNode, cfg.trim, cfg, manifestPath);
             else if (cfg.compaction.profile == "trim" && cfg.compaction.enabled) {
                 // Deprecated: compaction.profile: trim → copy into TrimConfig.filter.
                 cfg.trim.configured = true;
