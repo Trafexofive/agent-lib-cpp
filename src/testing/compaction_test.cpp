@@ -476,6 +476,40 @@ int main() {
               "C2 non-ctx scheme rejected");
         fs::remove_all(base, ec);
     }
+    // ── C3: summarize_llm slice = dropped narrative only ─────────────
+    {
+        std::vector<std::string> hist;
+        hist.push_back("User: brief");
+        for (int i = 0; i < 20; ++i)
+            hist.push_back("Agent: narrative-" + std::to_string(i) + " " + std::string(200, 'n'));
+        for (int i = 0; i < 6; ++i)
+            hist.push_back("System: result tool=t body-" + std::to_string(i) + " " + std::string(200, 's'));
+        CompactionConfig cfg;
+        cfg.configured = true; cfg.enabled = true;
+        cfg.profile = "balanced";
+        compaction::applyProfile(cfg);
+        cfg.outputMode = "summarize_llm";
+        cfg.tags["agent"].keepLast = 2;
+        cfg.tags["system"].keepLast = 2;
+        auto r = compaction::compactHistory(hist, cfg);
+        check(r.summaryPending, "C3.1 slice pending after narrative drops");
+        check(contains(r.summarySlice, "narrative-0"), "C3.1 slice carries dropped narrative");
+        check(!contains(r.summarySlice, "System: result"), "C3.2 source lines excluded from slice");
+        check(r.summarySliceTokens > 0, "C3.4 slice tokens measured",
+              std::to_string(r.summarySliceTokens));
+        int placeholders = 0;
+        for (const auto& l : r.lines)
+            if (l == "Agent: [compact summary pending]") ++placeholders;
+        check(placeholders == 1, "C3 exactly one summary placeholder");
+        check(contains(r.note, "summarize: pending slice_tokens="),
+              "C3 ledger declares pending cost");
+        // Rules mode never pends.
+        CompactionConfig rules = cfg;
+        rules.outputMode = "summarize_rules";
+        auto rr = compaction::compactHistory(hist, rules);
+        check(!rr.summaryPending && rr.summarySlice.empty(),
+              "C3 rules mode has no slice");
+    }
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;

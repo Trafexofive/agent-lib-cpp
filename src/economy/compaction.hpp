@@ -515,6 +515,10 @@ struct CompactResult {
     std::string note;  // [COMPACTED] system note body (no prefix)
     // Optional archive payload (markdown/jsonl text) — caller may persist
     std::string archiveBody;
+    // C3: dropped-narrative slice awaiting LLM summary (caller fills it).
+    std::string summarySlice;
+    int summarySliceTokens = 0;
+    bool summaryPending = false;
 };
 
 inline bool shouldTrigger(const CompactionConfig& cfg, size_t promptTokens, int userTurns,
@@ -704,6 +708,23 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
                 arch << "## dropped [" << kindName(classifyLine(history[i])) << "]\n\n";
                 arch << history[i] << "\n\n";
             }
+            // C3.1/C3.2: dropped NARRATIVE lines feed the LLM slice (hard
+            // cap); Source lines never enter it (archive pointers only).
+            if (cfg.outputMode == "summarize_llm" &&
+                classifySourceClass(history[i], classifyLine(history[i])) ==
+                    SourceClass::Narrative) {
+                const size_t capChars =
+                    static_cast<size_t>(std::max(64, std::min(4096, cfg.summarizeMaxTokens))) * 12;
+                if (r.summarySlice.size() < capChars) {
+                    if (!r.summarySlice.empty()) r.summarySlice += "\n";
+                    r.summarySlice += history[i];
+                }
+                if (!r.summaryPending) {
+                    r.summaryPending = true;
+                    r.lines.push_back("Agent: [compact summary pending]");
+                    r.kept++;
+                }
+            }
             continue;
         }
         std::string transformed = transformLine(history[i], cfg);
@@ -792,6 +813,17 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
     if (cfg.archiveEnabled && cfg.archiveSink != "none" && r.dropped > 0)
         r.archiveBody = arch.str();
 
+    if (r.summaryPending) {
+        r.summarySliceTokens = static_cast<int>(estimateTokens(r.summarySlice));
+        if (!r.note.empty()) {
+            const size_t close = r.note.rfind("</context_ledger>");
+            const std::string sline =
+                "summarize: pending slice_tokens=" +
+                std::to_string(r.summarySliceTokens) + "\n";
+            if (close != std::string::npos)
+                r.note.insert(close, sline);
+        }
+    }
     r.durationUs = std::chrono::duration_cast<std::chrono::microseconds>(
                        std::chrono::steady_clock::now() - t0)
                        .count();

@@ -610,6 +610,8 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
                                                  lastCompactWallMs_))
             return;
         auto cr = compaction::compactHistory(history_, cfg);
+        if (std::getenv("CORTEX_DEBUG_COMPACT"))
+            std::fprintf(stderr, "[compact-dbg] code=%s hist=%zu did=%d dropped=%d pending=%d\n", code, history_.size(), (int)cr.didCompact, cr.dropped, (int)cr.summaryPending);
         if (!cr.didCompact)
             return;
         // A8 fail-closed: the archive must be durably written BEFORE the
@@ -671,6 +673,58 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
                     ledger += "\n" + line;
             }
             lastCompactNote_ += "\n" + ledger;
+        }
+        // C3: resolve the LLM summary placeholder (bounded, costed,
+        // loud fallback to rules). Source lines never enter the slice.
+        if (cr.summaryPending) {
+            const int cap = std::max(64, std::min(4096, cfg.summarizeMaxTokens));
+            std::string summ;
+            bool llmOk = false;
+            const char* llmFail = provider_ ? "llm empty" : "no provider";
+            if (provider_ && !cr.summarySlice.empty()) {
+                const int savedMax = provider_->getMaxTokens();
+                const double savedTemp = provider_->getTemperature();
+                try {
+                    provider_->setMaxTokens(cap);
+                    provider_->setTemperature(0.3);
+                    ChatMessages msgs;
+                    msgs.push_back(ChatMessage::system(
+                        "You compress dropped conversation narrative for a coding-agent context budget. Preserve facts, names, numbers and decisions verbatim where possible. Output ONLY the summary as plain text, no preamble."));
+                    msgs.push_back(ChatMessage::user(cr.summarySlice));
+                    summ = provider_->generate(msgs);
+                } catch (...) {
+                    summ.clear();
+                }
+                provider_->setMaxTokens(savedMax);
+                provider_->setTemperature(savedTemp);
+                while (!summ.empty() &&
+                       (summ.front() == ' ' || summ.front() == '\n' || summ.front() == '\r' || summ.front() == '\t'))
+                    summ.erase(summ.begin());
+                while (!summ.empty() &&
+                       (summ.back() == ' ' || summ.back() == '\n' || summ.back() == '\r' || summ.back() == '\t'))
+                    summ.pop_back();
+                llmOk = !summ.empty();
+            }
+            const int narrDropped = [&]() {
+                auto it = cr.droppedByClass.find("narrative");
+                return it == cr.droppedByClass.end() ? 0 : it->second;
+            }();
+            for (auto& h : history_) {
+                if (h == "Agent: [compact summary pending]") {
+                    h = llmOk ? ("Agent: " + compaction::truncateBody(summ, cap * 4))
+                              : ("Agent: [narrative dropped " +
+                                 std::to_string(narrDropped) +
+                                 " lines - see ledger/archive]");
+                }
+            }
+            const std::string pending =
+                "summarize: pending slice_tokens=" + std::to_string(cr.summarySliceTokens);
+            const std::string done = llmOk
+                ? ("summarize: llm in=" + std::to_string(cr.summarySliceTokens) +
+                   " out=" + std::to_string((int)compaction::estimateTokens(summ)))
+                : (std::string("summarize: fallback rules (") + llmFail + ")");
+            if (auto pos = lastCompactNote_.find(pending); pos != std::string::npos)
+                lastCompactNote_.replace(pos, pending.size(), done);
         }
         lastCompactUiPending_ = ctxEconomyUiLine(code, cr.dropped, cr.kept);
         lastCompactArchive_ = cr.archiveBody;

@@ -253,6 +253,9 @@ class ManifestLoader {
             std::string mode = ManifestYaml::get(*output, "mode");
             if (!mode.empty())
                 out.outputMode = mode;
+            std::string smt = ManifestYaml::get(*output, "summarize_max_tokens");
+            if (!smt.empty())
+                out.summarizeMaxTokens = std::max(64, std::min(4096, std::stoi(smt)));
             auto* arch = ManifestYaml::find(*output, "archive");
             if (arch) {
                 std::string ae = ManifestYaml::get(*arch, "enabled", "true");
