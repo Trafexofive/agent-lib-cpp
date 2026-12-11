@@ -833,7 +833,7 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
     }
     sectionHead(surface, frame, "Manifests", legend);
 
-    int y = frame.y + 4;
+    int y = frame.y + 2;  // sectionHead is 2 rows; no dead gap
 
     // Operable kind chips with indices: [1 agent 12] ...
     std::map<std::string, int> kindCounts;
@@ -862,7 +862,7 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
         std::vector<components::Chip> catChips;
         for (const auto& kv : catCounts)
             catChips.push_back({kv.first, kv.first, kv.second, dash.tagFilter == kv.first});
-        components::drawChipStrip(surface, {frame.x, y + 1, frame.w, 2}, catChips, &after);
+        components::drawChipStrip(surface, {frame.x, y, frame.w, 1}, catChips, &after);
         y = after + 1;
     } else {
         ++y;
@@ -1016,7 +1016,7 @@ inline void MainScene::drawKindRegistry(inkcell::Surface& surface, inkcell::Rect
     auto& dash = model_->dashboard;
     sectionHead(surface, frame, title, legend);
 
-    int y = frame.y + 4;
+    int y = frame.y + 2;  // sectionHead is 2 rows; no dead gap
     // Ensure facet matches kind so dash.manifests is the right list.
     // (select path sets filter; redraw is read-only — filter is set on enter.)
     std::vector<const catalog::ManifestEntry*> items;
@@ -1140,7 +1140,7 @@ inline void MainScene::drawWorkflows(inkcell::Surface& surface, inkcell::Rect fr
         return;
     }
 
-    int y = frame.y + 4;
+    int y = frame.y + 2;  // sectionHead is 2 rows; no dead gap
     int sel = 0;
     const auto* cur = dash.selectedManifest();
     for (int i = 0; i < (int)wfs.size(); ++i)
