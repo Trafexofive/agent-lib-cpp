@@ -15,110 +15,17 @@
 #include <string>
 #include <vector>
 
+#include "src/cli/cli_types.hpp"
+#include "src/providers/factory.hpp"
+
 namespace cortex::mk3::cli {
 
 namespace fs = std::filesystem;
 
+
 static const char* VERSION = "3.1.0";
 // CLI state
 // ═══════════════════════════════════════════════════════════════════════
-struct CliConfig {
-    // Subcommand
-    std::string command;  // "run", "serve", "list", "config", "completions", "version", "help"
-
-    // Provider
-    std::string provider = "openai-codex";
-    std::string model;  // empty → provider's defaultModel is used
-    bool providerSet = false;   // explicit CLI --provider
-    bool modelSet = false;      // explicit CLI --model
-    // Set by applySessionMetadata when session file carried engine fields.
-    // Distinguishes session restore from config-file defaults (config must NOT
-    // beat agent.yml or session on -c).
-    bool providerFromSession = false;
-    bool modelFromSession = false;
-    bool providerPickerRequested = false;  // --provider with no arg, no model
-
-    // Run mode
-    std::string prompt;
-    std::string promptFile;
-    std::string manifestPath;
-    std::string manifestDir;
-    // Filled by applySessionMetadata on resume — agent name from the session
-    // file when manifest_path was missing (used for resolve + banner).
-    std::string sessionAgentName;
-    bool manifestPickerRequested = false;  // bare -m / --manifest → manager
-    bool listAgents = false;               // list --agents
-    int iterations = 0;
-    std::string sessionId;
-    bool continueSession = false;
-    bool resumePicker = false;
-    std::string systemPromptPath;
-    std::string harnessPromptPath;
-    std::string personaPath;
-    // Session + lifecycle flags are ORTHOGONAL and stackable:
-    //   --no-session  → do not load/save a session record
-    //   --ephemeral   → exit when the current agent turn finishes
-    //   -p / --prompt → seed/run this prompt (does not imply either above)
-    bool noSession = false;
-    bool ephemeral = false;
-    // Chat render modifiers (orthogonal to -p / session / lifecycle).
-    bool showThoughts = true;     // --no-thoughts to hide Thought rows
-    bool truncateBodies = true;   // --no-truncate for full bodies
-    bool raw = false;
-    bool toolAnsi = true;
-    bool noAnsi = false;  // --no-ansi: strip escapes from headless output (implies --no-tool-ansi)
-    bool replMode = false;
-    std::string tuiMode;  // experimental (alias: inkcell); default: experimental (MK3_TUI / config)
-    std::string sessionName;    // --name <name>: human-readable session label
-    std::string forkFrom;       // --fork <id>: copy an existing session and continue
-    int showHistory = -1;       // --show-history N: render last N records on startup.
-                                //   -1 (default) = auto: 5 on resume, 0 otherwise.
-                                //    0 disables; positive overrides.
-    bool sessionBanner = true;  // print resume banner (suppress with --quiet-session)
-
-    // Debug
-    bool debug = false;
-    bool verbose = false;
-
-    // Sandbox
-    bool sandbox = false;
-    bool sandboxReadOnly = false;
-
-    // Server
-    std::string serverHost = "0.0.0.0";
-    int serverPort = 8080;
-    int serverThreads = 4;
-    std::string serverApiKey;
-    bool serverNoCors = false;
-
-    // Config
-    std::string configPath;
-    bool configShow = false;
-    std::string configSet;
-    bool configInit = false;
-
-    // List
-    bool listProviders = false;
-    bool listModels = false;
-    std::string listModelsProvider;
-    bool listTools = false;
-    bool listSessionsFlag = false;  // list --sessions
-
-    // Completions
-    std::string completionsShell;
-
-    // Sessions subcommand
-    std::string sessionsSubcommand;  // "list" | "show" | "rm" | "export" | ""
-    std::string sessionsTarget;      // session id (or file path for export/import)
-    std::string sessionsTargetArg;   // extra arg (e.g. export file path)
-
-    // Dry run
-    bool dryRun = false;
-
-    // Help
-    bool showHelp = false;
-    std::string helpCommand;
-};
 void printHelpGeneral() {
     std::cout << R"(Usage: cortex-mk3 [global-flags] <command> [command-flags]
 
@@ -128,7 +35,20 @@ Global flags:
   -m, --manifest [name|path]  Agent under manifests/agents; bare -m opens the manifest browser
   --agent [name|path]  Alias for --manifest
   --iterations <n>     Max turns before forced response (default: 20)
-  --provider <name>    LLM provider (deepseek, openrouter, xai, openai-codex, groq, zen, together, fireworks)
+)";
+    // Provider list is generated (CLI overhaul P2) — was a hardcoded
+    // string that drifted from list --providers. qa_cli.sh asserts parity.
+    {
+        std::cout << "  --provider <name>    LLM provider (";
+        bool first = true;
+        for (const auto& prov : providers::availableProviders()) {
+            if (!first) std::cout << ", ";
+            first = false;
+            std::cout << prov;
+        }
+        std::cout << ")\n";
+    }
+    std::cout << R"(
   --model <name>       Model name
   --sandbox            Enable sandbox mode (tool restrictions)
   --sandbox-ro         Read-only sandbox (no writes, restricted exec)

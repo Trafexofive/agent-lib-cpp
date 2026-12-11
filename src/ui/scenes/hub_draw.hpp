@@ -368,7 +368,7 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
     std::stable_sort(orphans.begin(), orphans.end(), byLiveRecency);
     for (int oi : orphans) order.push_back(oi);
     // ── Geometry ──────────────────────────────────────────────────────────
-    const int detailW = tier == Tier::Wide ? std::min(34, frame.w / 4) : 0;
+    const int detailW = tier == Tier::Wide ? std::min(56, std::max(30, frame.w / 3)) : 0;
     const int listW = frame.w - detailW - (detailW > 0 ? 2 : 0);
     const int footerRow = frame.bottom() - 1;
     const int listBottom = (tier == Tier::Medium) ? frame.bottom() - 4 : footerRow;
@@ -477,7 +477,7 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
                     nonempty(sel->title, suffix(sel->id)), dw);
                 int shown = 0;
                 for (const auto& ln : lines) {
-                    if (shown >= 2 || dy >= dy0 + dh - 8) break;
+                    if (shown >= 3 || dy >= dy0 + dh - 10) break;
                     surface.text({dx, dy++}, ln, theme::bright());
                     ++shown;
                 }
@@ -499,6 +499,8 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
                              vs);
                 ++dy;
             };
+            field("agent", nonempty(sel->agentName, "?"), theme::kindAccent("agent", true));
+            field("model", nonempty(sel->model, "model unknown"), theme::text());
             field("turns", std::to_string(sel->turnCount), theme::text());
             field("updated", model::relativeTimeAgo(sel->updated), theme::text());
             {
@@ -648,6 +650,7 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
         }
 
     int listW = L.listW;
+    const int listTopY = y;  // detail card aligns with list top (below chips)
     int listBottom = frame.bottom();
     // On narrow layouts reserve a floating swipe card strip at the bottom.
     const bool floatingCard = !L.showDetail && frame.h >= 14;
@@ -706,7 +709,7 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
     // ── Detail / floating card with curved swipe ─────────────────
     inkcell::Rect det;
     if (L.showDetail) {
-        det = {frame.x + L.detailX, frame.y + 4, L.detailW, frame.h - 5};
+        det = {frame.x + L.detailX, listTopY, L.detailW, frame.bottom() - listTopY};
     } else if (floatingCard) {
         int ch = frame.bottom() - listBottom;
         det = {frame.x, listBottom, frame.w, ch};
