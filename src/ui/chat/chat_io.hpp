@@ -169,6 +169,7 @@ inline CopyResult exportTimelineMarkdown(const RowRange& rows, const std::string
             case TimelineKind::Response: h = "### Response"; break;
             case TimelineKind::Error: h = "### Error"; break;
             case TimelineKind::Status: h = "### Status · " + row.title; break;
+            case TimelineKind::Ledger: h = "### Context Ledger"; break;
             default: h = "### " + (row.title.empty() ? std::string("note") : row.title); break;
         }
         out << h << "\n\n";

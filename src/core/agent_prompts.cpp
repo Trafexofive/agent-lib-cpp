@@ -654,6 +654,8 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
             code, cr.dropped, cr.kept, compaction::estimateTokens(history_),
             config_.effectiveHistoryCap(), iteration,
             std::max(1, config_.iterationCap));
+        // C1: append the machine-parseable context ledger (Chrome class).
+        if (!cr.note.empty()) lastCompactNote_ += "\n" + cr.note;
         lastCompactUiPending_ = ctxEconomyUiLine(code, cr.dropped, cr.kept);
         lastCompactArchive_ = cr.archiveBody;
         any = true;

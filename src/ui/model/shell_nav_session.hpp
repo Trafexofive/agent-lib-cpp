@@ -19,7 +19,22 @@ inline std::vector<TimelineRow> rowsFromAgent(Agent* agent) {
     // Nested rows must pass the same hygiene as the root reducer path:
     // drop noise/empty rows, collapse raw harness XML to one-line status.
     // (Root view never shows `<harness ...>` literals; nested used to.)
-    auto tidyNested = [](std::vector<TimelineRow>& rows) {
+    // C1: extract <context_ledger> inner text (special LEDGER row).
+    auto ledgerInner = [](const std::string& seg, std::string& inner) -> bool {
+        auto o = seg.find("<context_ledger>");
+        if (o == std::string::npos) return false;
+        auto c = seg.find("</context_ledger>", o);
+        if (c == std::string::npos) return false;
+        inner = seg.substr(o + 16, c - o - 16);
+        size_t b = inner.find_first_not_of(" \t\r\n");
+        if (b != std::string::npos) inner = inner.substr(b);
+        while (!inner.empty() && (inner.back() == ' ' || inner.back() == '\t' ||
+                                  inner.back() == '\r' || inner.back() == '\n'))
+            inner.pop_back();
+        return true;
+    };
+
+    auto tidyNested = [&](std::vector<TimelineRow>& rows) {
         std::vector<TimelineRow> kept;
         kept.reserve(rows.size());
         for (auto& row : rows) {
@@ -50,7 +65,14 @@ inline std::vector<TimelineRow> rowsFromAgent(Agent* agent) {
                 else if (code == "THOUGHT_STALL") note = "stalled: two thought-only generations";
                 else if (code == "TOOL_PLAN") note = "tools dictated as text, not executed";
                 else if (code == "FINALIZE_ON_STALL") note = "finalization turn entered";
-                kept.push_back({TimelineKind::Status, code, note, true});
+                {
+                    std::string inner;
+                    const std::string seg = trimmed.substr(hp, segEnd - hp);
+                    if (ledgerInner(seg, inner))
+                        kept.push_back({TimelineKind::Ledger, "ledger", inner, true});
+                    else
+                        kept.push_back({TimelineKind::Status, code, note, true});
+                }
                 std::string cleaned = trimmed.substr(0, hp);
                 if (segEnd < trimmed.size()) {
                     if (!cleaned.empty()) cleaned += "\n";
@@ -152,7 +174,13 @@ inline std::vector<TimelineRow> rowsFromAgent(Agent* agent) {
                 else if (code == "TOOL_PLAN") note = "tools dictated as text, not executed";
                 else if (code == "FINALIZE_ON_STALL") note = "finalization turn entered";
                 else note = code;
-                kept.push_back({TimelineKind::Status, code, note, true});
+                {
+                    std::string inner;
+                    if (ledgerInner(trimmed, inner))
+                        kept.push_back({TimelineKind::Ledger, "ledger", inner, true});
+                    else
+                        kept.push_back({TimelineKind::Status, code, note, true});
+                }
                 continue;
             }
             row.body = trimmed;

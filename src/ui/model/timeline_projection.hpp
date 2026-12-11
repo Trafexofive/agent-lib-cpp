@@ -308,6 +308,9 @@ inline bool ShellModel::projectOneRow(const TimelineRow& row, int ri, int& focus
         case TimelineKind::Error:
             label = "✗ ERROR";
             break;
+        case TimelineKind::Ledger:
+            label = "≡ LEDGER";
+            break;
         case TimelineKind::Status:
             if (row.title == "limit") label = "⚠ LIMIT";
             else if (row.title == "timeout") label = "⏱ TIMEOUT";
@@ -364,6 +367,8 @@ inline bool ShellModel::projectOneRow(const TimelineRow& row, int ri, int& focus
             bodyCap = 14;
         } else if (row.kind == TimelineKind::Status) {
             bodyCap = 4;
+        } else if (row.kind == TimelineKind::Ledger) {
+            bodyCap = 10;
         } else if (row.kind == TimelineKind::Response ||
                    row.kind == TimelineKind::Final) {
             bodyCap = 40;

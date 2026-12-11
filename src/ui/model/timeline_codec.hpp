@@ -29,7 +29,8 @@ enum class TimelineKind {
     Response,
     Final,
     Error,
-    Log
+    Log,
+    Ledger  // <context_ledger> block (C1)
 };
 
 struct TimelineRow {
@@ -68,6 +69,8 @@ inline const char* kindGlyph(TimelineKind k, bool ok = true) {
             return "✗";
         case TimelineKind::Log:
             return " ";
+        case TimelineKind::Ledger:
+            return "≡";
     }
     return " ";
 }
@@ -94,6 +97,8 @@ inline const char* timelineKindName(TimelineKind k) {
             return "error";
         case TimelineKind::Log:
             return "log";
+        case TimelineKind::Ledger:
+            return "ledger";
     }
     return "log";
 }
@@ -108,6 +113,7 @@ inline TimelineKind timelineKindFromName(const std::string& s) {
     if (s == "response") return TimelineKind::Response;
     if (s == "final") return TimelineKind::Final;
     if (s == "error") return TimelineKind::Error;
+    if (s == "ledger") return TimelineKind::Ledger;
     return TimelineKind::Log;
 }
 

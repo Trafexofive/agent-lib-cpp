@@ -408,7 +408,8 @@ inline SourceClass classifySourceClass(const std::string& h, LineKind lk) {
         if (body.rfind(p, 0) == 0) { body = body.substr(p.size()); break; }
     }
     if (body.rfind("[elided ", 0) == 0 || body.rfind("[COMPACTED]", 0) == 0 ||
-        body.rfind("<context_ledger>", 0) == 0)
+        body.rfind("<context_ledger>", 0) == 0 ||
+        h.find("<context_ledger>") != std::string::npos)  // C1.3 anywhere
         return SourceClass::Chrome;
     switch (lk) {
         case LineKind::User:
@@ -500,6 +501,7 @@ struct CompactResult {
     int kept = 0;
     long long durationUs = 0;  // A7 measured wall time of this call
     std::map<std::string, int> droppedByClass;  // A3/A7 measured per class
+    std::map<std::string, int> intactByClass;   // kept verbatim, per class
     std::map<std::string, int> elidedByClass;
     // Measured, not extrapolated (plan A7). Sizes are of the real vectors;
     // token figures come from the same estimator the triggers use.
@@ -723,10 +725,14 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
                 elidedIds.insert(cid);
             }
         }
-        if (transformed.size() < history[i].size()) {
-            r.elidedLines++;
-            r.elidedByClass[sourceClassName(
-                classifySourceClass(history[i], classifyLine(history[i])))]++;
+        {
+            const auto sc = classifySourceClass(history[i], classifyLine(history[i]));
+            if (transformed.size() < history[i].size()) {
+                r.elidedLines++;
+                r.elidedByClass[sourceClassName(sc)]++;
+            } else if (transformed == history[i]) {
+                r.intactByClass[sourceClassName(sc)]++;
+            }
         }
         r.lines.push_back(transformed);
         r.kept++;
@@ -746,21 +752,41 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
         }
     }
 
-    // Note only when something real left the store — bare truncate-in-place
-    // without drops still sets didCompact for prompt, but operator badge/note
-    // should say what happened in plain numbers.
+    // ── C1: context ledger replaces the count-only note ───────────────
+    // Machine-parseable "key: value" lines inside <context_ledger>, all
+    // numbers measured from the real vectors (A7). Chrome class: the
+    // ledger itself is regenerated each compaction, never elided (C1.3).
     if (r.didCompact &&
-        (cfg.outputMode == "summarize_rules" || cfg.outputMode == "summarize_llm")) {
+        (cfg.outputMode == "summarize_rules" || cfg.outputMode == "summarize_llm") &&
+        (r.dropped > 0 || r.elidedLines > 0)) {
+        auto cls = [&](const std::map<std::string, int>& m, const char* k) {
+            auto it = m.find(k);
+            return it == m.end() ? 0 : it->second;
+        };
         std::ostringstream note;
-        note << "[COMPACTED] dropped=" << r.dropped << " kept=" << r.kept
-             << " tokens≈" << estimateTokens(r.lines);
-        if (cfg.archiveEnabled && cfg.archiveSink != "none" && r.dropped > 0)
-            note << " archive=" << cfg.archiveSink;
-        if (r.dropped > 0 || r.kept < static_cast<int>(history.size()))
-            r.note = note.str();
-        else if (r.didCompact)
-            r.note = "[COMPACTED] trimmed in-place kept=" + std::to_string(r.kept) +
-                     " tokens≈" + std::to_string(estimateTokens(r.lines));
+        note << "<context_ledger>\n";
+        note << "dropped: " << r.dropped << " (source:" << cls(r.droppedByClass, "source")
+             << " narrative:" << cls(r.droppedByClass, "narrative")
+             << " chrome:" << cls(r.droppedByClass, "chrome")
+             << " instruction:" << cls(r.droppedByClass, "instruction") << ")\n";
+        note << "elided: " << r.elidedLines << " (source:" << cls(r.elidedByClass, "source")
+             << " narrative:" << cls(r.elidedByClass, "narrative") << ")\n";
+        note << "intact_instruction: " << cls(r.intactByClass, "instruction") << "\n";
+        note << "intact_source: " << cls(r.intactByClass, "source") << "\n";
+        if (!r.lines.empty()) {
+            std::string oldest = r.lines.front();
+            for (auto& ch : oldest) if (ch == '\n') ch = ' ';
+            if (oldest.size() > 48) oldest = oldest.substr(0, 48) + "...";
+            note << "oldest_retained: \"" << oldest << "\"\n";
+        }
+        note << "tokens: " << r.tokensBefore << "->" << r.tokensAfter << "\n";
+        note << "archive: "
+             << ((cfg.archiveEnabled && cfg.archiveSink != "none" && r.dropped > 0)
+                     ? cfg.archiveSink + " dropped=" + std::to_string(r.dropped)
+                     : std::string("none"))
+             << "\n";
+        note << "</context_ledger>";
+        r.note = note.str();
     }
     if (cfg.archiveEnabled && cfg.archiveSink != "none" && r.dropped > 0)
         r.archiveBody = arch.str();

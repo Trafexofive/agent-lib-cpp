@@ -21,7 +21,7 @@ static void check(bool ok, const char* what, const std::string& detail = {}) {
     if (!ok) ++failures;
 }
 
-static bool contains(const std::string& hay, const char* needle) {
+static bool contains(const std::string& hay, const std::string& needle) {
     return hay.find(needle) != std::string::npos;
 }
 
@@ -412,6 +412,48 @@ int main() {
         check(r1.lines == r2.lines && r2.lines == r3.lines,
               "A6.3 compact x3 byte-identical after first");
     }
+    // ── C1: context ledger (machine-parseable, measured, Chrome) ──────
+    {
+        std::vector<std::string> hist;
+        for (int i = 0; i < 6; ++i) hist.push_back("User: instruction " + std::to_string(i));
+        for (int i = 0; i < 24; ++i)
+            hist.push_back("System: result tool=t body-" + std::to_string(i) + " " + std::string(300, 's'));
+        for (int i = 0; i < 10; ++i)
+            hist.push_back("Agent: prose " + std::to_string(i) + " " + std::string(200, 'p'));
+        CompactionConfig cfg;
+        cfg.configured = true; cfg.enabled = true;
+        cfg.profile = "balanced";
+        compaction::applyProfile(cfg);
+        auto r = compaction::compactHistory(hist, cfg);
+        check(contains(r.note, "<context_ledger>") && contains(r.note, "</context_ledger>"),
+              "C1.1 ledger block emitted");
+        check(contains(r.note, "dropped: " + std::to_string(r.dropped)),
+              "C1.1 ledger dropped count measured");
+        check(contains(r.note, "intact_instruction: 6"),
+              "C1.1 ledger intact instructions counted");
+        check(contains(r.note, "tokens: " + std::to_string(r.tokensBefore) + "->" +
+                             std::to_string(r.tokensAfter)),
+              "C1.1 ledger token delta measured");
+        check(contains(r.note, "oldest_retained:"), "C1.1 oldest retained reported");
+        int droppedSum = 0;
+        for (const auto& [k, v] : r.droppedByClass) { (void)k; droppedSum += v; }
+        check(droppedSum == r.dropped, "C1.1 per-class drops sum to total");
+        // C1.3: a ledger-bearing System line classifies Chrome (droppable,
+        // regenerated) \u2014 never Source-protected.
+
+        const std::string ledgerLine = "System: <harness code=\"COMPACT\">" + r.note;
+        check(compaction::classifySourceClass(ledgerLine, compaction::LineKind::System) ==
+                  compaction::SourceClass::Chrome,
+              "C1.3 ledger line is Chrome class");
+        // Nothing dropped/elided -> no ledger.
+        CompactionConfig quiet;
+        quiet.configured = true; quiet.enabled = true; quiet.profile = "balanced";
+        compaction::applyProfile(quiet);
+        std::vector<std::string> small = {"User: hi", "Agent: hello"};
+        auto rq = compaction::compactHistory(small, quiet);
+        check(rq.note.empty(), "C1 quiet histories get no ledger");
+    }
+
     // ── A8: atomic archive write + index ───────────────────────────────
     {
         namespace fs = std::filesystem;

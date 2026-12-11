@@ -93,6 +93,7 @@ inline const char* tag4(TimelineKind k, bool ok, const std::string& at,
         case TK::Final: return "out ";
         case TK::Error: return "err ";
         case TK::Status: return "sys ";
+        case TK::Ledger: return "led ";
         case TK::Stream: return "raw ";
         case TK::Log: return "log ";
         case TK::Result: return ok ? "ok  " : "bad ";
@@ -218,6 +219,7 @@ inline void drawTranscriptCompact(inkcell::Surface& surface, inkcell::Rect body,
         auto st = sel ? bright : text;
         if (r.kind == TimelineKind::Thought) st = dim;
         if (r.kind == TimelineKind::Status) st = dim;
+        if (r.kind == TimelineKind::Ledger) st = theme::violet_soft();
         if (r.kind == TimelineKind::Error) st = badSt;
         if (L.b >= 0) {
             const auto& res = (*m.timelineRows)[static_cast<size_t>(L.b)];
@@ -265,6 +267,7 @@ inline void drawTranscriptCompact(inkcell::Surface& surface, inkcell::Rect body,
                 }
             } else if (r.kind == TimelineKind::User || r.kind == TimelineKind::Response ||
                        r.kind == TimelineKind::Final || r.kind == TimelineKind::Status ||
+                       r.kind == TimelineKind::Ledger ||
                        r.kind == TimelineKind::Error) {
                 line += oneLine(r.body.empty() ? r.title : r.body, body.w - 8);
             } else {
