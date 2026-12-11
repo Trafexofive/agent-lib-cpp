@@ -1005,7 +1005,7 @@ inline void drawTranscript(inkcell::Surface& surface, inkcell::Rect body, const 
                 auto style = blockLineStyle(kind, header, line, selected, m.nowMs);
                 surface.fill({body.x, firstY + y, blockWidth, 1}, " ", fillSt);
                 std::string paint = line;
-                if (selected && paint.rfind("› ", 0) == 0) paint = "  " + paint.substr(2);
+                if (selected && paint.rfind("› ", 0) == 0) paint = "  " + paint.substr(4);
                 auto rail = blockRailStyle(kind, header, selected, m.nowMs);
                 surface.text({body.x, firstY + y},
                              blockRailGlyph(kind, header, selected), rail);
@@ -1060,7 +1060,7 @@ inline void drawTranscript(inkcell::Surface& surface, inkcell::Rect body, const 
             int blockWidth = std::max(1, body.w - (total > body.h ? 1 : 0));
             surface.fill({body.x, firstY + y, blockWidth, 1}, " ", fillSt);
             std::string paint = line;
-            if (selected && paint.rfind("› ", 0) == 0) paint = "  " + paint.substr(2);
+            if (selected && paint.rfind("› ", 0) == 0) paint = "  " + paint.substr(4);
             auto rail = blockRailStyle(kind, header, selected, m.nowMs);
             surface.text({body.x, firstY + y},
                          blockRailGlyph(kind, header, selected), rail);
