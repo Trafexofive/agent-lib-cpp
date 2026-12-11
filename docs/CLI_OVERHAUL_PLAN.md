@@ -120,6 +120,29 @@ with a single `FlagSource` enum per overridable field.
   CLI surface stays stable.
 - Not touching the TUI/agent runtime.
 
+## Status & amendments (2026-12-11)
+
+Re-verified live against the current tree (2597 LOC in src/cli/):
+
+- **Drift confirmed**: `./cortex-mk3 --help` provider list omits
+  `opencode-go` (grep count 0) while `list --providers` shows it (count 1).
+  Problem #5 is live, not theoretical. P2 is now the first move.
+- **No behavior regressions to fear from P1/P2**: pure moves + generated
+  provider list. Landing order stands: P1 (types) -> P2 (help drift) ->
+  P3 (registry, list first) -> P4 (delete special parser) -> P5 (split
+  run.hpp) -> P6 (precedence) -> P7 (generated help).
+- **P0 (new) — golden fixtures first**: capture `--help`, `list` help
+  outputs as golden files and diff them in a docs-style gate
+  (scripts/check_docs.sh sibling). The overhaul must not change the public
+  surface; goldens prove it mechanically. Add `scripts/qa_cli.sh`.
+- **P8 (new) — completions from the registry**: once cli_flags.hpp exists,
+  generate bash/zsh completions from the same table.
+- **P9 (new) — precedence unit test**: scripted-provider style test
+  (cf. completion_policy_test.cpp) asserting the P6 resolver order for
+  provider/model across config file, agent.yml, session, CLI.
+- **QA gate**: scripts/qa_snapshots.sh (visual TUI QA, 4 scenarios green
+  2026-12-11) is the template for qa_cli.sh assertions.
+
 ## Acceptance criteria
 
 - `./cortex-mk3 --help`, `run --help`, `list --help` all generated from one registry.
