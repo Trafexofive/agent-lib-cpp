@@ -154,6 +154,14 @@ Re-verified live against the current tree (2597 LOC in src/cli/):
 - Next: P5 split run.hpp; P6 precedence resolver; P7 generated help for
   remaining scopes; P8 completions from registry; P9 precedence test.
 
+- 2026-12-11 (cont.): P5 helpers extracted (provider_picker.hpp,
+  manifest_resolve.hpp; commands were already split). P6 precedence
+  resolver in engine_resolve.hpp wired at 3 sites (manifest/builtin/
+  dry-run). P9 make test-cli-precedence: 11 assertions PASS. P7 full
+  registry (49 flags) drives list+main getopt tables; qa_cli registry
+  drift gate. P8 completions generated from registry (bash/zsh/fish,
+  syntax-validated). CLI overhaul COMPLETE.
+
 ## Acceptance criteria
 
 - `./cortex-mk3 --help`, `run --help`, `list --help` all generated from one registry.
