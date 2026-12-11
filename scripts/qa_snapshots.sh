@@ -30,6 +30,13 @@ check() { # scenario file pattern description
     note "ok    $1  $4"
   fi
 }
+check_present() { # scenario pattern file description — match required
+  if grep -qE "$2" "$3"; then
+    note "ok    $1  $4"
+  else
+    note "FAIL  $1  $4"; fails=$((fails+1))
+  fi
+}
 frag_check() { # scenario file — stray fragment lines: only spaces + go/er/pp tokens
   if grep -qE '^ {10,}(go|er|pp|ng|in)$' "$2"; then
     note "FAIL  $1  stray fragment lines"; fails=$((fails+1))
@@ -63,7 +70,7 @@ sc_hub_tour() {
 sc_help() {
   start help
   keys 1 s; keys 1 '?'; shot 10-help-sessions
-  check help-card 'HELP.*Sessions.*Keys' "$OUT/10-help-sessions.txt" "help sheet header present"
+  check_present help-card 'HELP.*Sessions.*Keys' "$OUT/10-help-sessions.txt" "help sheet header present"
   check help-card '<action|<harness' "$OUT/10-help-sessions.txt" "no raw XML in help"
   stop
 }
@@ -84,7 +91,7 @@ sc_nested() {
 sc_sessions() {
   start sess
   keys 1 s; shot 30-sessions-default
-  check sessions 'subs hidden' "$OUT/30-sessions-default.txt" "subs hidden by default OR shown nested (either states header)" || true
+  check_present sessions 'SESSIONS' "$OUT/30-sessions-default.txt" "sessions header rendered"
   keys 1 u; shot 31-sessions-subs-on
   check sessions '<action|<harness' "$OUT/31-sessions-subs-on.txt" "no raw XML in sessions list"
   stop
