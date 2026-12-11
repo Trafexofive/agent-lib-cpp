@@ -230,67 +230,12 @@ static void applyConfig(CliConfig& cli, const std::map<std::string, std::string>
 static CliConfig parseArgs(int argc, char* argv[]) {
     CliConfig cli;
 
-    // Long options
-    static struct option longOpts[] = {// Global
-                                       {"config", required_argument, 0, 'C'},
-                                       {"manifest-dir", required_argument, 0, 'G'},
-                                       {"iterations", required_argument, 0, 'X'},
-                                       {"provider", optional_argument, 0, 'P'},
-                                       {"model", required_argument, 0, 'M'},
-                                       {"sandbox", no_argument, 0, 'S'},
-                                       {"sandbox-ro", no_argument, 0, 'R'},
-                                       {"verbose", no_argument, 0, 'V'},
-                                       {"debug", no_argument, 0, 'D'},
-                                       {"raw", no_argument, 0, 1003},
-                                       {"no-tool-ansi", no_argument, 0, 1004},
-                                       {"no-ansi", no_argument, 0, 1005},
-                                       {"tui", required_argument, 0, 1002},
-                                       {"dry-run", no_argument, 0, 'n'},
-                                       {"help", no_argument, 0, 'h'},
-
-                                       // Run
-                                       {"prompt", required_argument, 0, 'p'},
-                                       {"file", required_argument, 0, 'f'},
-                                       {"manifest", optional_argument, 0, 'm'},
-                                       {"agent", optional_argument, 0, 'm'},
-                                       {"harness", required_argument, 0, 'H'},
-                                       {"system", required_argument, 0, 'y'},
-                                       {"session", required_argument, 0, 's'},
-                                       {"continue", no_argument, 0, 'c'},
-                                       {"resume", no_argument, 0, 'r'},
-                                       {"name", required_argument, 0, 1010},
-                                       {"fork", required_argument, 0, 1011},
-                                       {"show-history", required_argument, 0, 1012},
-                                       {"quiet-session", no_argument, 0, 1013},
-                                       {"no-session", no_argument, 0, 'e'},
-                                       {"ephemeral", no_argument, 0, 1035},
-                                       {"headless", no_argument, 0, 1036},
-                                       {"repl", no_argument, 0, 'E'},
-                                       {"thoughts", no_argument, 0, 1030},
-                                       {"no-thoughts", no_argument, 0, 1031},
-                                       {"truncate", no_argument, 0, 1032},
-                                       {"no-truncate", no_argument, 0, 1033},
-
-                                       // Serve
-                                       {"host", required_argument, 0, 'o'},
-                                       {"port", required_argument, 0, 'O'},
-                                       {"threads", required_argument, 0, 'T'},
-                                       {"api-key", required_argument, 0, 'K'},
-                                       {"no-cors", no_argument, 0, 'N'},
-
-                                       // List
-                                       {"providers", no_argument, 0, 'L'},
-                                       {"models", optional_argument, 0, 'l'},
-                                       {"tools", no_argument, 0, 't'},
-                                       {"agents", no_argument, 0, 1021},
-                                       {"sessions", no_argument, 0, 1020},
-
-                                       // Config
-                                       {"show", no_argument, 0, 'w'},
-                                       {"set", required_argument, 0, 'W'},
-                                       {"init", no_argument, 0, 'I'},
-
-                                       {0, 0, 0, 0}};
+    // Long options + shorts derived from the flag registry (P7): cliFlags()
+    // is the single source for names, arg kinds, scopes and return vals.
+    std::vector<option> longOptsVec;
+    std::string optShorts;
+    buildScopeOpts(ScopeAll, longOptsVec, optShorts);
+    const option* longOpts = longOptsVec.data();
 
     if (argc >= 2 && std::string(argv[1]) == "list") {
         cli.command = "list";
@@ -301,8 +246,7 @@ static CliConfig parseArgs(int argc, char* argv[]) {
         std::string shorts;
         buildScopeOpts(ScopeList, table, shorts);
         if (const CliFlag* pf = findFlag(CliFlagId::Provider)) {
-            option po{pf->longName, optional_argument, nullptr,
-                      static_cast<int>(pf->id)};
+            option po{pf->longName, optional_argument, nullptr, pf->val};
             table.insert(table.end() - 1, po);
             shorts += "P::";
         }
@@ -320,10 +264,10 @@ static CliConfig parseArgs(int argc, char* argv[]) {
                                    table.data(), nullptr)) != -1) {
             if (opt == 'h')
                 cli.showHelp = true;
-            else if (opt == static_cast<int>(CliFlagId::Provider) && !optarg)
+            else if (opt == 'P' && !optarg)
                 sawBareProvider = true;
-            else
-                applyFlag(cli, static_cast<CliFlagId>(opt), optarg);
+            else if (const CliFlag* fl = findFlagByVal(opt))
+                applyFlag(cli, fl->id, optarg);
         }
         // Preserve the old hand-parser semantics: `--models <name>` with a
         // separate token consumes it as the provider name.
@@ -346,7 +290,7 @@ static CliConfig parseArgs(int argc, char* argv[]) {
     bool providerFlagHadArg = false;
     bool sawManifestFlag = false;
     bool manifestFlagHadArg = false;
-    while ((opt = getopt_long(argc, argv, "C:G:P::M:p:f:m::H:y:s:VhrSReEDnX:c", longOpts, nullptr)) !=
+    while ((opt = getopt_long(argc, argv, optShorts.c_str(), longOpts, nullptr)) !=
            -1) {
         switch (opt) {
             // Global

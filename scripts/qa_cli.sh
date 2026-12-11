@@ -45,10 +45,26 @@ drift_check() {
   return 0
 }
 
+# Registry drift: every long flag in cli_flags.hpp must appear in some
+# help surface (general/run/serve/config/list). Registry is the source.
+registry_check() {
+  local helpall f missing=0
+  helpall=$({ "$BIN" --help 2>/dev/null; "$BIN" help run 2>/dev/null; "$BIN" help serve 2>/dev/null; "$BIN" help config 2>/dev/null; "$BIN" help list 2>/dev/null; })
+  for f in $(grep -oE '"[a-z][a-z0-9-]*"' src/cli/cli_flags.hpp | tr -d '"' | sort -u); do
+    if ! grep -q -- "--$f" <<< "$helpall"; then
+      echo "FAIL  registry: flag '--$f' missing from all help surfaces"; missing=$((missing+1))
+    fi
+  done
+  [ "$missing" -eq 0 ] && echo "ok    registry: all flags documented"
+  fails=$((fails+missing))
+  return 0
+}
+
 golden help-general --help
 golden help-list list --help
 golden version --version
 drift_check
+registry_check
 
 if [ "$fails" -eq 0 ]; then echo "QA CLI PASS"; else echo "QA CLI FAIL: $fails"; fi
 exit $((fails > 0))
