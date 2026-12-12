@@ -163,6 +163,60 @@ class AgentScene final : public BaseScene {
             return true;
         }
 
+        // Context canvas overlay owns keys while open.
+        if (model_->contextCanvas.open) {
+            auto& cv = model_->contextCanvas;
+            const int cols = std::max(1, cv.lastCols);
+            auto clampCursor = [&]() {
+                if (cv.cursor < 0) cv.cursor = 0;
+                if (!cv.rows.empty() && cv.cursor >= (int)cv.rows.size())
+                    cv.cursor = (int)cv.rows.size() - 1;
+            };
+            auto followCursor = [&]() {
+                const int gx = cols > 0 ? cv.cursor / cols : 0;
+                const int gy = cols > 0 ? cv.cursor % cols : 0;
+                (void)gx;
+                if (cv.cursor / cols < cv.panY) cv.panY = cv.cursor / cols;
+                if (gy < cv.panX) cv.panX = gy;
+                if (cv.cursor / cols >= cv.panY + 8) cv.panY = cv.cursor / cols - 7;
+                if (gy >= cv.panX + cols) cv.panX = gy - cols + 1;
+                if (cv.panX < 0) cv.panX = 0;
+                if (cv.panY < 0) cv.panY = 0;
+            };
+            if (event.code == KeyCode::Escape ||
+                (event.code == KeyCode::Character && event.ch == 'q' && !event.ctrl())) {
+                cv.open = false;
+                return true;
+            }
+            if (event.code == KeyCode::Character && !event.ctrl()) {
+                bool handled = true;
+                switch (event.ch) {
+                    case 'h': cv.cursor -= 1; break;
+                    case 'l': cv.cursor += 1; break;
+                    case 'j': cv.cursor += cols; break;
+                    case 'k': cv.cursor -= cols; break;
+                    case 'g': cv.cursor = 0; break;
+                    case 'G': cv.cursor = (int)cv.rows.size() - 1; break;
+                    case '+': case '=': cv.zoom = std::min(3, cv.zoom + 1); break;
+                    case '-': cv.zoom = std::max(1, cv.zoom - 1); break;
+                    default: handled = false; break;
+                }
+                if (handled) { clampCursor(); followCursor(); return true; }
+            }
+            if (event.code == KeyCode::Enter) {
+                if (cv.cursor >= 0 && cv.cursor < (int)cv.rows.size()) {
+                    const auto& r = cv.rows[static_cast<size_t>(cv.cursor)];
+                    chat::closeBlockReader(model_->blockReader);
+                    std::string title = r.title.empty() ? std::string(timelineKindName(r.kind)) : r.title;
+                    std::string body = r.body.empty() ? r.title : r.body;
+                    cv.open = false;
+                    chat::openBlockReader(model_->blockReader, title, body);
+                }
+                return true;
+            }
+            return true;  // modal
+        }
+
         // Artifacts browser overlay owns keys while open.
         if (model_->artifactBrowser.open) {
             auto& ab = model_->artifactBrowser;
@@ -505,6 +559,24 @@ class AgentScene final : public BaseScene {
             }
             // Ctrl-A: artifacts browser (when composer not focused; the
             // textarea keeps Ctrl-A = line-home while editing).
+            // Ctrl-G: infinite context canvas (snapshot rows at open).
+            if (event.ch == 'g' && event.ctrl()) {  // canvas toggle (no composer binding conflicts)
+                auto& cv = model_->contextCanvas;
+                if (cv.open) {
+                    cv.open = false;
+                } else {
+                    { const auto& ar = model_->activeRows(); cv.rows.assign(ar.begin(), ar.end()); }
+                    cv.open = true;
+                    cv.panX = 0; cv.panY = 0;
+                    cv.cursor = 0;
+                    if (model_->selectedBlock >= 0 &&
+                        model_->selectedBlock < (int)model_->blockRowIndex.size()) {
+                        const int ri = model_->blockRowIndex[static_cast<size_t>(model_->selectedBlock)];
+                        if (ri >= 0 && ri < (int)cv.rows.size()) cv.cursor = ri;
+                    }
+                }
+                return true;
+            }
             if (event.ch == 'a' && event.ctrl() && !model_->composer.focused) {
                 if (model_->artifactBrowser.open)
                     model_->artifactBrowser.open = false;
@@ -1361,6 +1433,8 @@ class AgentScene final : public BaseScene {
             chat::drawBlockReader(surface, p, model_->blockReader);
         if (model_->artifactBrowser.open)
             chat::drawArtifactBrowser(surface, p, model_->artifactBrowser);
+        if (model_->contextCanvas.open)
+            chat::drawContextCanvas(surface, p, model_->contextCanvas);
     }
 
     void handleModelCommand(const std::string& spec) {
