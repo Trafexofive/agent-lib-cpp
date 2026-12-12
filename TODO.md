@@ -71,9 +71,11 @@ migration + manifest audit. Detail and invariants: `docs/COMPACTION_PLAN.md`.
 
 - [ ] **exec default timeout is 30s** — too low for builds. The coder agent hit
       it and diagnosed it as a harness limitation. Raise it or make it warn.
-- [ ] **Model-switch persistence**: the TUI writes the chosen model into
-      `manifests/agents/default/agent.yml`, mutating a VCS-tracked file. Decide:
-      manifest, or session/prefs state?
+- [x] **Model-switch persistence** (verified 2026-12-11): no code path writes
+      provider/model into manifest YAML (grep: no ofstream-to-yml in src/ui).
+      `/model` persists to the SESSION file (agent_scene handleModelCommand:
+      sm.load/save with provider/model metadata), so --continue keeps the
+      switch while manifests stay untouched. Decision: session-scoped.
 - [ ] `web_search` does not work end to end — needs a real transport
       (SearXNG or a provider API), ranking, and a compact return shape. At
       minimum it must fail loudly instead of returning nothing.
