@@ -189,6 +189,10 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
             m.dashboard.showSubSessions = v.as_bool();
             m.dashboard.refreshSessions(session::SessionManager(), m.globalSessions);
         });
+    p.add_path("SESSION", "session.default_agent", "Default Agent", m.defaultAgentName)
+        .bind(&m.defaultAgentName)
+        .desc("Agent manifest used when none is named (builtin is final fallback)")
+        .on_change([&m](const inkcell::YamlValue& v) { m.defaultAgentName = v.as_string(); });
     p.add_path("SESSION", "session.cwd", "Working Directory", m.sessionCwd)
         .bind(&m.sessionCwd)
         .desc("Directory the agent operates in")
