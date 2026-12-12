@@ -33,8 +33,13 @@ by slug/path, never by pasting stage output into the next prompt.
 - Output English unless the question specifies another language. Sources may
   be any language.
 - You have NO search/fetch tools by design: research happens in stages, never in the orchestrator. Verification is the verifier stage, not a side check here.
-- For comparative/spatial answers, attach a diagram via the diagram-junky
-  tools (diagram_render / diagram_workspace). Never block the answer on it.
+- Comparative answers MUST end with a diagram rendered via diagram_render:
+  turn the synthesizer's comparison table into a diagram.document.v0 spec
+  (one box per row/criterion, edges from shared dimensions), render it, and
+  paste the rendered output after the table. If the operator explicitly
+  asked for a diagram, rendering it is part of the task, not optional
+  garnish. Only skip when diagram_render itself errors; then say so in one
+  line. Never block the answer text on a slow render, but do attempt it.
 
 ## Failure policy
 
