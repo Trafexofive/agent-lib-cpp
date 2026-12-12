@@ -38,11 +38,11 @@ struct TimelineRow {
     std::string title;
     std::string body;
     bool ok = true;
-    std::string actionType;  // tool|agent|feed|relic|workflow
-    std::string actionName;
-    std::string actionId;
-    std::string actionMode;  // sync | async | fire_and_forget
-    std::string actionMeta;  // eph, timeout, …
+    std::string actionType{};  // tool|agent|feed|relic|workflow
+    std::string actionName{};
+    std::string actionId{};
+    std::string actionMode{};  // sync | async | fire_and_forget
+    std::string actionMeta{};  // eph, timeout, …
     bool drillable = false;
     bool collapsed = false;  // operator za — session-live, not persisted
 };

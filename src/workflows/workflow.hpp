@@ -76,13 +76,13 @@ struct WorkflowManifest {
     std::vector<std::string> tags;
     // Schema validation (slice 1)
     Json::Value inputSchema;   // JSON Schema for inputs
-    Json::Value outputSchema;  // JSON Schema for outputs
+    Json::Value outputSchema{};  // JSON Schema for outputs
     // Cross-manifest integration (slice 7-9)
     std::string extends;       // parent workflow name (slice 13)
-    std::string kind;          // "Workflow" or "RelicSpec" (slice 8)
+    std::string kind{};          // "Workflow" or "RelicSpec" (slice 8)
     // Operations (slice 10, 11)
     bool autoCheckpoint = false;
-    std::vector<std::string> triggers;  // feed names that can trigger this
+    std::vector<std::string> triggers{};  // feed names that can trigger this
 };
 
 // ── Step-level schema (slice 1) ──
