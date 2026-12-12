@@ -163,6 +163,74 @@ class AgentScene final : public BaseScene {
             return true;
         }
 
+        // Artifacts browser overlay owns keys while open.
+        if (model_->artifactBrowser.open) {
+            auto& ab = model_->artifactBrowser;
+            auto clampCursor = [&]() {
+                if (ab.cursor < 0) ab.cursor = 0;
+                if (!ab.items.empty() && ab.cursor >= (int)ab.items.size())
+                    ab.cursor = (int)ab.items.size() - 1;
+            };
+            if (event.code == KeyCode::Escape ||
+                (event.code == KeyCode::Character && event.ch == 'q' && !event.ctrl())) {
+                if (ab.preview) { ab.preview = false; ab.previewText.clear(); }
+                else ab.open = false;
+                return true;
+            }
+            if (event.code == KeyCode::Character && (event.ch == 'j' || event.ch == 'J') &&
+                !event.ctrl()) {
+                if (ab.preview) ++ab.previewScroll;
+                else { ++ab.cursor; clampCursor(); }
+                return true;
+            }
+            if (event.code == KeyCode::Character && (event.ch == 'k' || event.ch == 'K') &&
+                !event.ctrl()) {
+                if (ab.preview) { if (ab.previewScroll > 0) --ab.previewScroll; }
+                else { --ab.cursor; clampCursor(); }
+                return true;
+            }
+            if (event.code == KeyCode::Enter && !ab.preview) {
+                if (!chat::loadArtifactPreview(ab)) {
+                    chat::Notification n;
+                    n.id = "artifacts";
+                    n.source = "artifacts";
+                    n.severity = "warn";
+                    n.lifetimeMs = metrics::kNoticeMediumMs;
+                    n.title = "cannot read artifact file";
+                    model_->notificationStack.push(std::move(n));
+                }
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'y' && !event.ctrl()) {
+                if (ab.cursor >= 0 && ab.cursor < (int)ab.items.size()) {
+                    auto copied = chat::copyText(
+                        ab.items[static_cast<size_t>(ab.cursor)].path, "/tmp/mk3-yank.txt");
+                    chat::Notification n;
+                    n.id = "artifacts";
+                    n.source = "artifacts";
+                    n.severity = copied.copied ? "info" : "warn";
+                    n.lifetimeMs = metrics::kNoticeMediumMs;
+                    n.title = copied.copied
+                                ? "artifact path yanked"
+                                : ("yank \u2192 " + copied.destination);
+                    model_->notificationStack.push(std::move(n));
+                }
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'g' && !event.shift() &&
+                !event.ctrl()) {
+                if (ab.preview) ab.previewScroll = 0;
+                else { ab.cursor = 0; }
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'G' && !event.ctrl()) {
+                if (ab.preview) ab.previewScroll = 1000000;
+                else if (!ab.items.empty()) ab.cursor = (int)ab.items.size() - 1;
+                return true;
+            }
+            return true;  // modal: swallow other keys
+        }
+
         // Block reader owns keys while open (cursor / visual / yank / close).
         if (model_->blockReader.open) {
             auto& br = model_->blockReader;
@@ -433,6 +501,15 @@ class AgentScene final : public BaseScene {
                 ++model_->transcriptVersion;
                 model_->rebuildViews();
                 persistUiPrefs(*model_);
+                return true;
+            }
+            // Ctrl-A: artifacts browser (when composer not focused; the
+            // textarea keeps Ctrl-A = line-home while editing).
+            if (event.ch == 'a' && event.ctrl() && !model_->composer.focused) {
+                if (model_->artifactBrowser.open)
+                    model_->artifactBrowser.open = false;
+                else
+                    chat::openArtifactBrowser(model_->artifactBrowser);
                 return true;
             }
             // Ctrl-O: cycle stream → compact.
@@ -1282,6 +1359,8 @@ class AgentScene final : public BaseScene {
         // Block reader on top of everything except (none) — full-page read mode.
         if (model_->blockReader.open)
             chat::drawBlockReader(surface, p, model_->blockReader);
+        if (model_->artifactBrowser.open)
+            chat::drawArtifactBrowser(surface, p, model_->artifactBrowser);
     }
 
     void handleModelCommand(const std::string& spec) {

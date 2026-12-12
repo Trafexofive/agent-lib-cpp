@@ -25,6 +25,7 @@ namespace inkcell { class Engine; }
 #include "src/ui/chat/notification.hpp"
 #include "src/ui/chat/ask_dialog_model.hpp"
 #include "src/ui/chat/block_reader.hpp"
+#include "src/ui/chat/artifact_browser.hpp"
 #include "src/ui/chat/chat_footer.hpp"
 #include "src/ui/chat/transcript_cache.hpp"
 #include "src/ui/components/cmd_palette.hpp"
@@ -228,6 +229,7 @@ struct ShellModel : TimelineStore {
     int lastDrawnManifestIdx = -1;
     // Enter-on-block full-text reader (Esc/Backspace closes).
     chat::BlockReaderState blockReader;
+    chat::ArtifactBrowserState artifactBrowser;
     components::CmdPalette cmdPalette;
     std::string pendingPaletteAction;  // set on palette Enter; scenes execute
     bool askActive = false;
