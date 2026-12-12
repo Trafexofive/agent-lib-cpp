@@ -315,7 +315,13 @@ inline bool ShellModel::enterSubAgent(const std::string& name) {
     }
     agentPath.push_back(name);
     {
-        auto rows = rowsFromAgent(parent->getSubAgent(name));
+        Agent* sub = parent->getSubAgent(name);
+        // Restored sessions: fresh subagent instances have empty history
+        // until loadSession runs — drill showed "No history recorded".
+        if (sub && sub->history().empty() && !activeSessionId.empty()) {
+            sub->loadSession(activeSessionId + "__subagent__" + name);
+        }
+        auto rows = rowsFromAgent(sub);
         nestedRows.assign(std::make_move_iterator(rows.begin()),
                           std::make_move_iterator(rows.end()));
     }
