@@ -33,13 +33,21 @@ by slug/path, never by pasting stage output into the next prompt.
 - Output English unless the question specifies another language. Sources may
   be any language.
 - You have NO search/fetch tools by design: research happens in stages, never in the orchestrator. Verification is the verifier stage, not a side check here.
-- Comparative answers MUST end with a diagram rendered via diagram_render:
-  turn the synthesizer's comparison table into a diagram.document.v0 spec
-  (one box per row/criterion, edges from shared dimensions), render it, and
-  paste the rendered output after the table. If the operator explicitly
-  asked for a diagram, rendering it is part of the task, not optional
-  garnish. Only skip when diagram_render itself errors; then say so in one
-  line. Never block the answer text on a slow render, but do attempt it.
+- Comparative answers MUST end with a REAL comparison diagram (not a bundled
+  example render): write a diagram.document.v0 spec file with fs_write
+  (e.g. /tmp/ds-compare.diagram.json), then call diagram_render with
+  path=<that file>. Spec skeleton: {"schema_version":"diagram.document.v0",
+  "id":"ds-compare","title":"<question short>","kind":"flow","canvas":
+  {"units":"logical","grid":{"enabled":true,"size":1,"snap":true},
+  "viewport":{"x":0,"y":0,"zoom":1},"theme":"default"},"nodes":[...],"edges":[...]}
+  One process box per criterion row; label each box "<criterion>:
+1.84 <short> | 1.85 <short>";
+  chain boxes top-to-bottom (ports in-left/out-right is for horizontal flows;
+  for vertical stacks use side bottom/top ports) or lay out two columns
+  (1.84 left, 1.85 right) with criterion rows. NEVER answer with a bundled
+  example (minimal-flow etc.) — examples are for learning the schema only.
+  Paste the rendered terminal output after the comparison table. Only skip
+  when diagram_render itself errors; then say so in one line.
 
 ## Failure policy
 
