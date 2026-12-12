@@ -100,6 +100,26 @@ sc_sessions() {
   check_present sessions 'SESSIONS' "$OUT/30-sessions-default.txt" "sessions header rendered"
   keys 1 u; shot 31-sessions-subs-on
   check sessions '<action|<harness' "$OUT/31-sessions-subs-on.txt" "no raw XML in sessions list"
+  # Rename (N): prompt renders, typed name lands in list + file; restore after.
+  tmux send-keys -t qa N; sleep 1; shot 32-rename-prompt
+  check_present sessions 'rename>' "$OUT/32-rename-prompt.txt" "rename prompt rendered"
+  tmux send-keys -t qa BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace; sleep 0.5
+  tmux send-keys -t qa 'qa-rename-check'; sleep 0.5; tmux send-keys -t qa Enter; sleep 1.5; shot 33-renamed
+  check_present sessions 'qa-rename-check' "$OUT/33-renamed.txt" "renamed session shows new name"
+  python3 - "$ROOT" <<'PYEOF'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1]) / '.cortex' / 'sessions'
+for f in root.glob('*.json'):
+    try:
+        d = json.load(open(f))
+    except Exception:
+        continue
+    md = d.get('metadata') or {}
+    if md.get('name') == 'qa-rename-check':
+        md.pop('name', None)
+        d['metadata'] = md
+        f.write_text(json.dumps(d))
+PYEOF
   stop
 }
 
