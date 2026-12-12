@@ -11,6 +11,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <atomic>
 #include <unistd.h>
 #include <vector>
 
@@ -111,7 +112,8 @@ struct ShellModel : TimelineStore {
     bool zenMode = false;
     bool headerVisible = true;  // app-bar master toggle (settings CHROME.header)
     int startSectionPref = -1;
-    std::string defaultAgentName = "default";  // settings session.default_agent  // DashboardSection boot page; -1 = Home (settings CHROME.start_page)
+    std::string defaultAgentName = "default";
+    std::string engineProvider, engineModel, engineManifestDir, engineSystemPrompt;  // settings session.default_agent  // DashboardSection boot page; -1 = Home (settings CHROME.start_page)
     // Master pill switch — false removes the dock (stage uses full bottom padding).
     bool navPillEnabled = true;
     // Auto-hide delay in zen mode (ms). 0 = never auto-hide.
@@ -657,6 +659,15 @@ struct ShellModel : TimelineStore {
     void appendNotice(const std::string& title, const std::vector<std::string>& lines);
     bool historyPrevious();
     bool historyNext();
+    // Shell escape (!cmd): worker runs exec off-thread; drain() lands the
+    // result row + history seed. shellResultReady is the handoff flag.
+    std::atomic<bool> shellResultReady{false};
+    std::string shellBusyCmd;
+    std::string shellResultCmd;
+    std::string shellResultText;
+    bool shellResultOk = false;
+    Agent* shellAgent = nullptr;
+    bool shellInsertMode = false;  // !! bangs insert output into composer
     bool submitComposer();
 };
 

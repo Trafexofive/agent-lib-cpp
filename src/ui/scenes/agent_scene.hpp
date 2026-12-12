@@ -1505,6 +1505,10 @@ class AgentScene final : public BaseScene {
 
    private:
     void runPaletteAction(const std::string& id) {
+        if (id.rfind("shell:", 0) == 0) {
+            chat::runBangCommand(*model_, "!" + id.substr(6));
+            return;
+        }
         if (id == "nav.main") {
             model_->requestRoute(PendingRoute::Main);
             return;

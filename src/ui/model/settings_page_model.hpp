@@ -17,6 +17,9 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include <map>
+#include <fstream>
+#include <filesystem>
 
 #include "inkcell/widgets/composite/settings_page.hpp"
 #include "src/ui/gfx/field_raster.hpp"
@@ -24,6 +27,7 @@
 #include "src/ui/model/settings_table.hpp"
 #include "src/ui/model/timeline_codec.hpp"
 #include "src/ui/model/ui_prefs.hpp"
+#include "src/providers/factory.hpp"
 
 namespace cortex::mk3::ui::model {
 
@@ -34,6 +38,56 @@ inline std::string settingsWidgetPath() {
     if (const char* home = std::getenv("HOME"); home && home[0])
         return std::string(home) + "/.config/cortex-mk3/settings.yml";
     return "/tmp/cortex-mk3-settings.yml";
+}
+
+
+// Engine config file (~/.config/cortex-mk3/config, key=value) — the
+// resolveEngine config tier. Settings ENGINE rows read/write it directly.
+inline std::string engineConfigPath() {
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && xdg[0])
+        return std::string(xdg) + "/cortex-mk3/config";
+    if (const char* home = std::getenv("HOME"); home && home[0])
+        return std::string(home) + "/.config/cortex-mk3/config";
+    return "/tmp/cortex-mk3-config";
+}
+
+inline std::map<std::string, std::string> readEngineConfig() {
+    std::map<std::string, std::string> cfg;
+    std::ifstream f(engineConfigPath());
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+        while (!k.empty() && k.back() == ' ') k.pop_back();
+        while (!v.empty() && v.front() == ' ') v.erase(0, 1);
+        cfg[k] = v;
+    }
+    return cfg;
+}
+
+inline std::string engineConfigGet(const std::string& key,
+                                   const std::string& fallback) {
+    auto cfg = readEngineConfig();
+    auto it = cfg.find(key);
+    return it != cfg.end() ? it->second : fallback;
+}
+
+inline void writeEngineConfigKey(const std::string& key,
+                                 const std::string& value) {
+    auto cfg = readEngineConfig();
+    if (value.empty())
+        cfg.erase(key);
+    else
+        cfg[key] = value;
+    std::string path = engineConfigPath();
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
+    std::ofstream f(path, std::ios::trunc);
+    if (!f) return;
+    f << "# Cortex MK3 Configuration\n";
+    for (auto& [k, v] : cfg) f << k << "=" << v << "\n";
 }
 
 inline std::vector<std::string> bodyModeNames() {
@@ -212,6 +266,48 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
         .desc("Keep the live turn attached when the cwd changes");
 
     // ── DEV ────────────────────────────────────────────────────────────────
+    // ── ENGINE (config-file tier: ~/.config/cortex-mk3/config) ─────────
+    // Precedence (resolveEngine): CLI flag > session > agent.yml > config >
+    // default. These rows write the config tier — they apply when a manifest
+    // omits its engine and on the builtin fallback surface.
+    {
+        static const std::vector<std::string> provList = providers::availableProviders();
+        m.engineProvider = engineConfigGet("provider", m.engineProvider);
+        m.engineModel = engineConfigGet("model", m.engineModel);
+        m.engineManifestDir = engineConfigGet("manifest_dir", m.engineManifestDir);
+        m.engineSystemPrompt = engineConfigGet("system_prompt", m.engineSystemPrompt);
+        p.add_enum("ENGINE", "engine.provider", "Default Provider",
+                   provList.empty() ? std::vector<std::string>{"opencode-go"} : provList,
+                   m.engineProvider)
+            .bind(&m.engineProvider)
+            .desc("Config tier — applies when manifest omits engine (builtin fallback)")
+            .on_change([&m](const inkcell::YamlValue& v) {
+                m.engineProvider = v.as_string();
+                writeEngineConfigKey("provider", m.engineProvider);
+            });
+        p.add_path("ENGINE", "engine.model", "Default Model", m.engineModel)
+            .bind(&m.engineModel)
+            .desc("Config-tier model (only inherited with config provider)")
+            .on_change([&m](const inkcell::YamlValue& v) {
+                m.engineModel = v.as_string();
+                writeEngineConfigKey("model", m.engineModel);
+            });
+        p.add_path("ENGINE", "engine.manifest_dir", "Manifest Dir", m.engineManifestDir)
+            .bind(&m.engineManifestDir)
+            .desc("Manifest discovery root when --manifest-dir is absent")
+            .on_change([&m](const inkcell::YamlValue& v) {
+                m.engineManifestDir = v.as_string();
+                writeEngineConfigKey("manifest_dir", m.engineManifestDir);
+            });
+        p.add_path("ENGINE", "engine.system_prompt", "System Prompt", m.engineSystemPrompt)
+            .bind(&m.engineSystemPrompt)
+            .desc("System prompt override path (config tier)")
+            .on_change([&m](const inkcell::YamlValue& v) {
+                m.engineSystemPrompt = v.as_string();
+                writeEngineConfigKey("system_prompt", m.engineSystemPrompt);
+            });
+    }
+
     // ── INFO / ACTIONS ────────────────────────────────────────────────
     p.add_info("INFO", "info.prefs", "UI Prefs Path", [] { return uiPrefsPath(); })
         .desc("Where Cortex persists UI state");

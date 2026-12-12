@@ -2,6 +2,8 @@
 // Composer submit + prompt history (F7). Out-of-line ShellModel methods.
 
 #include <string>
+#include <thread>
+#include <sstream>
 #include <vector>
 
 namespace cortex::mk3::ui {

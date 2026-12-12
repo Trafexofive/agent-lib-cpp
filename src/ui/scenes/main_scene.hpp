@@ -259,6 +259,10 @@ class MainScene final : public BaseScene {
                            const catalog::ManifestEntry& m, float tsec) const;
 
     void runPaletteAction(const std::string& id) {
+        if (id.rfind("shell:", 0) == 0) {
+            chat::runBangCommand(*model_, "!" + id.substr(6));
+            return;
+        }
         auto& dash = model_->dashboard;
         if (id == "nav.home") {
             dash.select(model::DashboardSection::Home);

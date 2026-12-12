@@ -126,6 +126,31 @@ inline void ShellModel::settleAsk(AgentBridge& bridge) {
 }
 
 inline void ShellModel::drain(AgentBridge& bridge) {
+    // Shell escape landing (!!): Log row always; !! inserts output into
+    // the composer for editing+submit (existing bang semantics).
+    if (shellResultReady.exchange(false, std::memory_order_acquire)) {
+        TimelineRow row;
+        row.kind = TimelineKind::Log;
+        row.title = shellInsertMode ? "!!" : "!";
+        row.body = "$ " + shellResultCmd + "\n" + shellResultText;
+        row.ok = shellResultOk;
+        if (atRoot())
+            pushRow(std::move(row));
+        else
+            nestedRows.push_back(std::move(row));
+        if (shellInsertMode) {
+            composer.value = shellResultText;
+            composer.cursor = static_cast<int>(composer.value.size());
+        } else if (composer.value.rfind("!", 0) == 0) {
+            // Consume the bang text we ran (chat path); leave newer typing.
+            composer.value.clear();
+            composer.cursor = 0;
+            composer.scroll_row = 0;
+        }
+        shellBusyCmd.clear();
+        shellInsertMode = false;
+        rebuildViews();
+    }
     auto batch = bridge.drain();
     if (!batch.empty()) {
         ++wakeCount;

@@ -230,7 +230,7 @@ inline std::vector<CmdItem> chatCommands() {
         {"chat.stop", "Stop agent loop", "kill switch", "CHAT", "^X"},
         {"chat.replay", "Replay first prompt", "wipe + re-run first YOU", "CHAT", "/replay"},
         {"chat.collapse", "Collapse block", "toggle selected body", "CHAT", "z"},
-        {"chat.bang", "Shell from composer", "!cmd run · !!cmd insert", "PROMPT", "!"},
+        {"chat.bang", "Shell from composer", "!cmd run · !!cmd insert", "PROMPT", ""},
         {"chat.at", "Path complete", "@path + Tab", "PROMPT", "@"},
         {"act.theme", "Toggle theme", "graphite ↔ neon", "ACTION", "T"},
         {"sys.quit", "Quit", "exit cortex", "SYSTEM", "q"},
@@ -443,6 +443,12 @@ inline bool handleCmdPaletteKey(CmdPalette& pal, const inkcell::KeyEvent& event,
         return true;
     }
     if (event.code == KeyCode::Enter) {
+        // Shell escape: query "!cmd" runs exec directly (no palette match).
+        if (pal.query.size() > 1 && pal.query[0] == '!') {
+            if (outId) *outId = "shell:" + pal.query.substr(1);
+            pal.requestClose();
+            return true;
+        }
         if (const auto* it = pal.selected()) {
             if (outId) *outId = it->id;
             pal.requestClose();

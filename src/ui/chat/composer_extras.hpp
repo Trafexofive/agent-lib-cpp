@@ -29,46 +29,41 @@ inline bool runBangCommand(::cortex::mk3::ui::ShellModel& model, const std::stri
     while (!cmd.empty() && (cmd.front() == ' ' || cmd.front() == '\t')) cmd.erase(cmd.begin());
     if (cmd.empty()) return false;
 
-    process::Spec spec;
-    spec.shell = true;
-    spec.command = cmd;
-    spec.timeoutMs = 30000;
-    spec.maxStdout = 256 * 1024;
-    spec.maxStderr = 64 * 1024;
-    process::Result pr = process::run(spec);
-    std::string out = pr.stdoutText;
-    if (!pr.stderrText.empty()) {
-        if (!out.empty() && out.back() != '\n') out += '\n';
-        out += pr.stderrText;
+    if (model.running) {
+        model.dashboard.flashNotice("shell · unavailable during a turn");
+        return true;
     }
-    if (pr.timedOut) {
-        if (!out.empty() && out.back() != '\n') out += '\n';
-        out += "[timed out 30s]";
+    if (!model.shellBusyCmd.empty()) {
+        model.dashboard.flashNotice("shell · busy: !" + model.shellBusyCmd);
+        return true;
     }
+    model.shellBusyCmd = cmd;
+    model.shellInsertMode = insert;
 
-    TimelineRow row;
-    row.kind = TimelineKind::Log;
-    row.title = insert ? "!!" : "!";
-    row.body = "$ " + cmd + "\n" + out;
-    row.ok = pr.success();
-    model.pushRow(std::move(row));
-
-    if (insert) {
-        model.composer.value = out;
-        model.composer.cursor = static_cast<int>(model.composer.value.size());
-    } else {
-        model.composer.value.clear();
-        model.composer.cursor = 0;
-        model.composer.scroll_row = 0;
-    }
-    model.rebuildViews();
-    Notification n;
-    n.id = "bang";
-    n.source = "composer";
-    n.severity = pr.success() ? "info" : "warn";
-    n.lifetimeMs = 2200;
-    n.title = (insert ? "!! " : "! ") + cmd + (pr.timedOut ? " · timeout" : "");
-    model.notificationStack.push(std::move(n));
+    // Async: process::run on a worker thread (30s cap). Drain() lands the
+    // Log row (+ composer insert for !!) without freezing the TUI.
+    std::thread([&model, cmd, insert]() {
+        process::Spec spec;
+        spec.shell = true;
+        spec.command = cmd;
+        spec.timeoutMs = 30000;
+        spec.maxStdout = 256 * 1024;
+        spec.maxStderr = 64 * 1024;
+        process::Result pr = process::run(spec);
+        std::string out = pr.stdoutText;
+        if (!pr.stderrText.empty()) {
+            if (!out.empty() && out.back() != '\n') out += '\n';
+            out += pr.stderrText;
+        }
+        if (pr.timedOut) {
+            if (!out.empty() && out.back() != '\n') out += '\n';
+            out += "[timed out 30s]";
+        }
+        model.shellResultCmd = cmd;
+        model.shellResultText = std::move(out);
+        model.shellResultOk = pr.success();
+        model.shellResultReady.store(true, std::memory_order_release);
+    }).detach();
     return true;
 }
 

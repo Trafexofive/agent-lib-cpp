@@ -165,6 +165,12 @@ class Agent {
         history_.push_back("User: " + text);
     }
 
+    // Inject a System context line (shell escape results, operator notes).
+    // Model-visible next turn; survives compaction as Chrome-adjacent context.
+    void seedSystemLine(const std::string& text) {
+        history_.push_back("System: " + text);
+    }
+
     // Operator steering while a turn is live. Buffered and injected at the
     // soonest safe boundary (between loop iterations). Thread-safe.
     void queueSteer(std::string text) {
