@@ -612,6 +612,18 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
         auto cr = compaction::compactHistory(history_, cfg);
         if (std::getenv("CORTEX_DEBUG_COMPACT"))
             std::fprintf(stderr, "[compact-dbg] code=%s hist=%zu did=%d dropped=%d pending=%d\n", code, history_.size(), (int)cr.didCompact, cr.dropped, (int)cr.summaryPending);
+        if (const char* dbgFile = std::getenv("CORTEX_DEBUG_COMPACT_FILE")) {
+            std::ofstream df(dbgFile, std::ios::app);
+            df << code << " hist=" << history_.size() << " did=" << (int)cr.didCompact
+               << " dropped=" << cr.dropped << " elided=" << cr.elidedLines
+               << " archEn=" << (int)cfg.archiveEnabled << " sink=" << cfg.archiveSink
+               << " prot=" << (int)cfg.protectSource
+               << " defKeep=" << cfg.filter.defaultPolicy.keep               << "/" << cfg.filter.defaultPolicy.keepLast
+               << " sampleKind=" << (history_.size() > 1 ? (int)compaction::classifyLine(history_[1]) : -1)
+               << " sample=" << (history_.size() > 1 ? history_[1].substr(0, 50) : "?")
+               << " sample2=" << (history_.size() > 2 ? history_[2].substr(0, 50) : "?")
+               << " sid=" << sessionId << "\n";
+        }
         if (!cr.didCompact)
             return;
         // A8 fail-closed: the archive must be durably written BEFORE the

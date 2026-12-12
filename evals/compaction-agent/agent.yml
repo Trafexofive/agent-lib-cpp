@@ -25,7 +25,7 @@ import:
 runtime:
   compaction:
     enabled: true
-    profile: archive_first
+    profile: aggressive
     trigger:
       context_tokens: 400
     cooldown:

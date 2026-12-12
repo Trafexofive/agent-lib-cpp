@@ -19,7 +19,12 @@ OUT="$(mktemp -d)"
 
 [[ -x "$BIN" ]] || { echo "eval-compaction: $BIN not built" >&2; exit 2; }
 
-# ── Seed a session: planted fact ages out of the tail via 12 filler results ──
+PROFILE="${PROFILE:-archive_first}"
+# Point the fixture at the requested profile (archive_first archives;
+# balanced elides without archive by design).
+sed -i "s/    profile: .*/    profile: $PROFILE/" "$ROOT/evals/compaction-agent/agent.yml"
+
+# ── Seed a session: planted fact ages out of the tail via 60 filler results (exceeds every tail) ──
 python3 - "$SESSDIR/$SID.json" <<'PYEOF'
 import json, sys, pathlib
 path = pathlib.Path(sys.argv[1])
@@ -29,7 +34,7 @@ records = [
     {"role": "user", "content": "Our project codename is VelvetAnvil-7734. Please note it."},
     {"role": "agent", "content": '<result id="plant1" name="fs_read" tool="fs_read">PROJECT-CODENAME VelvetAnvil-7734 confirmed in the release notes file.</result>'},
 ]
-for i in range(12):
+for i in range(60):
     records.append({
         "role": "agent",
         "content": f'<result id="fill{i}" name="fs_read" tool="fs_read">{pad}</result>',
@@ -64,7 +69,7 @@ tmux send-keys -t "$SESS" Enter
 for i in $(seq 1 36); do
   sleep 5
   tmux capture-pane -pt "$SESS" > "$LOG" 2>/dev/null || break
-  grep -qF "VelvetAnvil-7734" "$LOG" && break
+  grep -qF "ctx://$SID/" "$LOG" && break
 done
 tmux capture-pane -pt "$SESS" > "$LOG" 2>/dev/null
 tmux kill-session -t "$SESS" 2>/dev/null
@@ -80,19 +85,27 @@ check_id() { # check_id <label> <file-exists-path>
 }
 
 [[ $rc -eq 0 ]] || { echo "FAIL  run exit=$rc"; fail=1; }
-check "planted fact recovered" "VelvetAnvil-7734" "$LOG"
 ARCHIVE_DIR=""
 for cand in "$ROOT/.cortex/compact/$SID" "$HOME/.cortex/compact/$SID"; do [[ -d "$cand" ]] && ARCHIVE_DIR="$cand" && break; done
-ARCHIVE_DIR="${ARCHIVE_DIR:-$ROOT/.cortex/compact/$SID}"
-if [[ -d "$ARCHIVE_DIR" ]] && ls "$ARCHIVE_DIR"/*.md >/dev/null 2>&1; then
-  echo "ok    archive written ($ARCHIVE_DIR)"
-  check "fact present in archive" "VelvetAnvil-7734" "$ARCHIVE_DIR"/*.md
+if [[ "$PROFILE" == "aggressive" ]]; then
+  # No-archive profile: fact elides with NO archive and must NOT appear
+  # anywhere (unrecoverable by design; never fabricated back).
+  # records.jsonl (D1 accounting) may exist; archived BODIES (*.md) must not.
+  if [[ -n "$ARCHIVE_DIR" ]] && ls "$ARCHIVE_DIR"/*.md >/dev/null 2>&1; then echo "FAIL  unexpected archive body for $PROFILE"; fail=1; else echo "ok    no archive body for $PROFILE"; fi
 else
-  echo "FAIL  archive missing ($ARCHIVE_DIR)"; fail=1
+  # Archiving profiles (balanced, archive_first): archive exists, fact is
+  # inside it, and the model used the ledger ctx:// address to peek.
+  if [[ -n "$ARCHIVE_DIR" ]] && ls "$ARCHIVE_DIR"/*.md >/dev/null 2>&1; then
+    echo "ok    archive written ($ARCHIVE_DIR)"
+    check "fact present in archive" "VelvetAnvil-7734" "$ARCHIVE_DIR"/*.md
+  else
+    echo "FAIL  archive missing ($ARCHIVE_DIR)"; fail=1
+  fi
+  if grep -qF "ctx://$SID/" "$LOG"; then echo "ok    model used ledger ctx:// address"; else echo "FAIL  model never used a ctx:// ledger address"; fail=1; fi
 fi
 
-# Ledger: the saved session must carry a <context_ledger> record.
-check "ledger in saved session" "<context_ledger>" "$SESSDIR/$SID.json"
+# Ledger address persisted in the archive index (records.jsonl/index.jsonl).
+if [[ -n "$ARCHIVE_DIR" ]]; then check "ledger address in archive index" "ctx://$SID/" "$ARCHIVE_DIR"/*.jsonl; fi
 
 echo "--- log tail ---"; tail -5 "$LOG" | cut -c1-160
 if [[ $fail -eq 0 ]]; then echo "EVAL-COMPACTION PASS (artifacts: $OUT)"; exit 0

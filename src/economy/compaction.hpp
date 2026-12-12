@@ -737,6 +737,11 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
             if (transformed.size() < history[i].size()) {
                 r.elidedLines++;
                 r.elidedByClass[sourceClassName(sc)]++;
+                // A8.1: elided originals archive too (markers must resolve).
+                if (cfg.archiveEnabled && cfg.archiveSink != "none") {
+                    arch << "## elided [" << kindName(classifyLine(history[i])) << "] @" << i << "\n\n";
+                    arch << history[i] << "\n\n";
+                }
             } else if (transformed == history[i]) {
                 r.intactByClass[sourceClassName(sc)]++;
             }
@@ -788,14 +793,16 @@ inline CompactResult compactHistory(const std::vector<std::string>& history,
         }
         note << "tokens: " << r.tokensBefore << "->" << r.tokensAfter << "\n";
         note << "archive: "
-             << ((cfg.archiveEnabled && cfg.archiveSink != "none" && r.dropped > 0)
-                     ? cfg.archiveSink + " dropped=" + std::to_string(r.dropped)
+             << ((cfg.archiveEnabled && cfg.archiveSink != "none" &&
+                    (r.dropped > 0 || r.elidedLines > 0))
+                     ? cfg.archiveSink + " dropped=" + std::to_string(r.dropped) + " elided=" + std::to_string(r.elidedLines)
                      : std::string("none"))
              << "\n";
         note << "</context_ledger>";
         r.note = note.str();
     }
-    if (cfg.archiveEnabled && cfg.archiveSink != "none" && r.dropped > 0)
+    if (cfg.archiveEnabled && cfg.archiveSink != "none" &&
+        (r.dropped > 0 || r.elidedLines > 0))
         r.archiveBody = arch.str();
 
     if (r.summaryPending) {
