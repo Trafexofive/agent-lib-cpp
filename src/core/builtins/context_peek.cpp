@@ -4,6 +4,7 @@
 #include "src/economy/compaction.hpp"
 
 #include <fstream>
+#include <filesystem>
 
 namespace cortex::mk3 {
 
@@ -40,6 +41,12 @@ Json::Value Agent::contextPeek(const std::string& path, int cycles, bool force) 
         r["pinned_count"] = (int)pinned_.size();
         r["peek_count"] = (int)peeking_.size();
         return r;
+    }
+
+    {
+        std::error_code ec;
+        if (std::filesystem::is_directory(path, ec))
+            return agent_builtins::contextErr("not a regular file (directory): " + path);
     }
 
     std::string key = agent_builtins::canonicaliseContextKey(path);

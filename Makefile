@@ -195,6 +195,9 @@ test-docs:
 
 # Harness evals: real headless turns against a live provider with assertions.
 # Assertion-based, cheap enough to run often (see evals/cases.json).
+eval-compaction:
+	./scripts/eval_compaction.sh
+
 eval: $(BIN_CLI)
 	./scripts/eval.sh
 

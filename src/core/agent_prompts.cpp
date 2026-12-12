@@ -643,8 +643,16 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
                 return js.str();
             };
         const bool archiveRequired =
-            cfg.archiveEnabled && cfg.archiveSink != "none" && cr.dropped > 0;
+            cfg.archiveEnabled && cfg.archiveSink != "none" &&
+            (cr.dropped > 0 || cr.elidedLines > 0);
         bool archiveWritten = false;
+        if (archiveRequired && sessionId.empty()) {
+            // Fail closed (A8.4): never elide sources toward a missing archive.
+            std::fprintf(stderr,
+                         "[compact] archive required but no session id - "
+                         "compaction ABORTED, history intact\n");
+            return;
+        }
         if (archiveRequired && !sessionId.empty()) {
             const char* ext = (cfg.archiveFormat == "jsonl") ? ".jsonl" : ".md";
             const std::string fileName =
@@ -773,7 +781,7 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
 }
 
 void Agent::compactHistoryInPlaceIfConfigured() {
-    applyCtxEconomyInPlace(0, /*force=*/true);
+    applyCtxEconomyInPlace(0, /*force=*/true, lastSessionId_);
 }
 
 }  // namespace cortex::mk3

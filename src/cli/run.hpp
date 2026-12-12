@@ -513,7 +513,7 @@ static int cmdRun(CliConfig& cli) {
         // --ephemeral -p → headless: no TUI, stream rendered blocks to stdout.
         //   --raw → raw model token stream. --no-ansi → strip escapes.
         if (cli.ephemeral) {
-            return ui::runHeadlessOneShot(agent, cli.prompt, cli.raw, cli.noAnsi);
+            return ui::runHeadlessOneShot(agent, cli.prompt, cli.raw, cli.noAnsi, promptSessionId);
         }
 
         // Native inkcell App (experimental; inkcell alias already normalized).

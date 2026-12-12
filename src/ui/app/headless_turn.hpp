@@ -65,7 +65,7 @@ inline std::string colorizeHeader(const std::string &block, ProtocolEventKind k)
 // Runs one headless turn. `raw` streams the raw LLM token stream; otherwise
 // rendered protocol blocks stream to stdout. `noAnsi` strips colors.
 inline int runHeadlessOneShot(Agent &agent, const std::string &prompt, bool raw,
-                              bool noAnsi) {
+                              bool noAnsi, const std::string &sessionId = "") {
     std::vector<ProtocolEvent> previous;
     std::vector<size_t> emitted;  // chars printed per block index (delta stream)
     size_t rawSeen = 0;
@@ -126,7 +126,7 @@ inline int runHeadlessOneShot(Agent &agent, const std::string &prompt, bool raw,
         }
     };
 
-    agent.prompt(prompt, onToken, /*sessionId=*/"", /*ephemeral=*/true);
+    agent.prompt(prompt, onToken, sessionId, /*ephemeral=*/true);
     if (!lastWasNewline)
         emit("\n");
     std::cout.flush();
