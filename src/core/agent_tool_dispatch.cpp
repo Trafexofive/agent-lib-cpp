@@ -148,6 +148,15 @@ static Json::Value ensureToolBuilt(const tools::Tool& tool) {
     return err;
 }
 
+Json::Value Agent::executeToolByName(const std::string& name, const Json::Value& params) {
+    protocol::ParsedAction act;
+    act.id = "tool-scene";
+    act.type = protocol::ActionType::TOOL;
+    act.name = name;
+    act.params = params;
+    return dispatchTool(act);
+}
+
 Json::Value Agent::dispatchTool(const protocol::ParsedAction& action) {
     protocol::ParsedAction normalized = action;
     auto toolIt = tools_.find(action.name);

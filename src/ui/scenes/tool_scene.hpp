@@ -372,10 +372,7 @@ class ToolScene final : public BaseScene {
         drawInputPane(surface, formPane);
         drawOutputPane(surface, outPane);
 
-        // ── Flat footer (hint left, identity right) ──
-        std::string hint = footerHint();
-        surface.text({left, bottom - 1}, inkcell::text::truncate(hint, page.w / 2),
-                     theme::footer_dim());
+        // ── Flat footer: identity only (keys live under ? help). ──
         std::string rightId = "tool · " + title;
         int rw = inkcell::text::display_width(rightId);
         surface.text({std::max(left, right - rw), bottom - 1},
@@ -691,13 +688,24 @@ class ToolScene final : public BaseScene {
 
         auto model = model_;
         AgentBridge* bridge = &bridge_;
+        Agent* agentPtr = model_->rootAgent;
         Json::Value paramsCopy = params_;
-        std::thread worker([model, bridge, name, paramsCopy]() {
+        std::thread worker([model, bridge, agentPtr, name, paramsCopy]() {
             std::string raw;
             auto t0 = std::chrono::steady_clock::now();
             try {
-                tools::registerDefaults();
-                raw = tools::dispatch(name, paramsCopy);
+                if (agentPtr) {
+                    // Agent dispatch: context_* meta-tools + script tools +
+                    // registry fallback all resolve here (registry-only missed
+                    // context_peek/pin/unpin -> "unknown tool").
+                    Json::Value res = agentPtr->executeToolByName(name, paramsCopy);
+                    Json::StreamWriterBuilder wb;
+                    wb["indentation"] = "";
+                    raw = Json::writeString(wb, res);
+                } else {
+                    tools::registerDefaults();
+                    raw = tools::dispatch(name, paramsCopy);
+                }
             } catch (const std::exception& e) {
                 raw = std::string("{\"success\":false,\"error\":\"") + e.what() + "\"}";
             }

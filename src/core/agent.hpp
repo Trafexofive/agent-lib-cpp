@@ -199,6 +199,8 @@ class Agent {
     void undoLastInteraction();
     // Chat powers: drop the last user exchange from history + events.
     bool popLastExchange();
+    // ToolScene entry: dispatch by name+params (context tools included).
+    Json::Value executeToolByName(const std::string& name, const Json::Value& params);
 
     // ---- Tool management ----
     void addTool(tools::Tool tool);
