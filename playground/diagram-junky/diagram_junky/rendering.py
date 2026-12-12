@@ -471,11 +471,11 @@ class Renderer:
         label = str(node.get("label", node["id"]))
         size = node.get("size") or {"w": max(8, len(label) + 4), "h": 3}
         w = float(size["w"])
-        # Auto-fit: grow the box so the longest label line never truncates
-        # (explicit widths are a floor, not a ceiling). Capped at 64.
-        longest = max((len(ln) for ln in label.split(chr(10))), default=0)
-        if longest + 6 > w:
-            w = min(64, longest + 6)
+        # Auto-fit ONLY when the author omitted size: explicit widths are a
+        # layout decision (growing them collides with fixed positions).
+        if "size" not in node:
+            longest = max((len(ln) for ln in label.split(chr(10))), default=0)
+            w = min(64, max(w, longest + 6))
         return Rect(float(pos["x"]), float(pos["y"]), w, float(size["h"]))
 
     def _draw_groups(self) -> None:
