@@ -1177,6 +1177,12 @@ inline void MainScene::drawWorkflows(inkcell::Surface& surface, inkcell::Rect fr
             if (e.isValid()) steps = (int)e.manifest().steps.size();
         }
         std::string rr = liveHere ? "● live" : (steps > 0 ? std::to_string(steps) + " steps" : "");
+        if (!liveHere && live.path == m.path && live.status != model::RunStatus::Idle) {
+            const bool runOk = live.status == model::RunStatus::Succeeded;
+            rr = (runOk ? "✓ " : "✗ ") +
+                 std::string(model::runStatusLabel(live.status)) + " · " +
+                 components::formatRunElapsed(live.elapsedMs);
+        }
         if (!rr.empty()) {
             int rw = (int)inkcell::text::display_width(rr);
             surface.text({frame.right() - 1 - rw, r0}, rr,

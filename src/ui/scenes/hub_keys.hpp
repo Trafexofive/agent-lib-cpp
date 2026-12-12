@@ -323,6 +323,35 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
         }
         model_->cmdPalette.clearLeader();
 
+        // Workflows: r runs the selected workflow in place (no page hop).
+        if (dash.section == model::DashboardSection::Workflows && event.ch == 'r') {
+            const auto* sel = dash.selectedManifest();
+            std::string path = sel ? sel->path : std::string();
+            std::string wname = sel ? sel->name : std::string();
+            if (path.empty()) {
+                auto all = catalog::discoverManifestsCached(dash.manifestDir);
+                for (const auto& m : all)
+                    if (m.kind == "workflow") { path = m.path; wname = m.name; break; }
+            }
+            if (path.empty()) {
+                dash.flashNotice("no workflow selected");
+                return true;
+            }
+            if (!model::workflowRunnablePath(path, wname)) {
+                dash.flashNotice("workflow spec · not runnable");
+                return true;
+            }
+            if (model_->workflowRun.isLive()) {
+                dash.flashNotice("already running \u00b7 x stop (workflow page)");
+                return true;
+            }
+            model_->pendingRunWorkflow = path;
+            model_->activeWorkflowManifestPath = path;
+            model_->activeWorkflowName = wname;
+            dash.flashNotice("running " + wname + "\u2026");
+            return true;
+        }
+
         // Relics: 'p' forces a live health re-probe (cache TTL 2s).
         if (dash.section == model::DashboardSection::Relics && event.ch == 'p') {
             dash.relicHealthAtMs = 0;
