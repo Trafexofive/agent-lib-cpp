@@ -71,11 +71,20 @@ inline void listRow(inkcell::Surface& s, inkcell::Rect r, const std::string& tex
 }
 
 inline void kindChip(inkcell::Surface& s, int x, int y, const std::string& kind, bool selected) {
-    std::string tag = std::string("[") + assets::kindTag(kind) + "]";
-    auto st = theme::kindAccent(kind, selected);
-    if (!selected) st.dim = false;  // keep kind hue even when idle
-    if (selected) st.bold = true;
-    s.text({x, y}, tag, st);
+    // Bg-filled kind tag (no bracket glyphs): idle = panel_3 with kind hue;
+    // selected = kind hue as bg with dark bold text. Width fixed at 5.
+    const std::string tag = assets::kindTag(kind);
+    auto hue = theme::kindAccent(kind, true);
+    if (selected) {
+        s.fill({x, y, 5, 1}, " ", hue);
+        auto st = theme::base_bg();
+        st.bold = true;
+        s.text({x + 1, y}, tag, st);
+    } else {
+        s.fill({x, y, 5, 1}, " ", theme::panel_3());
+        hue.dim = false;
+        s.text({x + 1, y}, tag, hue);
+    }
 }
 
 inline void footerBar(inkcell::Surface& s, inkcell::Rect r, const std::string& left,

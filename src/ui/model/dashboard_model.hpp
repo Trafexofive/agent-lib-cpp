@@ -416,6 +416,12 @@ struct DashboardState {
     }
 
     bool cardAnimating() const { return cardAnimT() < 1.f && cardPrevIndex >= 0; }
+    // Row/card animations are time-driven: tick must mark live or idle-skip
+    // parks them at frame 0 (same class as zen/help freeze bugs).
+    bool rowAnimActive() const {
+        if (cardAnimating()) return true;
+        return selAnimStartMs > 0 && nowMs() - selAnimStartMs < 150;
+    }
 
     void beginCardAnim(int fromIdx, int dir) {
         cardPrevIndex = fromIdx;

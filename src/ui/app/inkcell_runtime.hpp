@@ -180,6 +180,7 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
         if (model->cmdPalette.active()) live = true;
         if (model->dashboard.noticeExpireAtMs > 0) live = true;
         if (model->dashboard.navAnimating()) live = true;
+        if (model->dashboard.rowAnimActive()) live = true;
         // Slide/entry animations move whole rows; diff spans at span edges
         // can miss tail cells of moved text (ghost fragments). Heal with ONE
         // full frame when the animation completes (edge trigger) — issuing
@@ -187,6 +188,7 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
         {
             static thread_local bool animWasActive = false;
             const bool animActive = model->dashboard.navAnimating() ||
+                                    model->dashboard.cardAnimating() ||
                                     model->dashboard.hubEntryT() < 1.f;
             if (!animActive && animWasActive)
                 app.engine().request_full_frame();
