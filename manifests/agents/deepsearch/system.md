@@ -35,18 +35,17 @@ by slug/path, never by pasting stage output into the next prompt.
 - You have NO search/fetch tools by design: research happens in stages, never in the orchestrator. Verification is the verifier stage, not a side check here.
 - Comparative answers MUST end with a REAL comparison diagram (not a bundled
   example render): call diagram_render ONCE with spec=<diagram.document.v0
-  object> inline (no file write needed). Keep node labels SHORT (fit the box
-  width, ~14-24 chars; long labels truncate with an ellipsis). Prefer HORIZONTAL chains (left/right ports): boxes side by side, x stepping >= box width + 6. Box width >= 24 for two-line labels; multi-line labels via \n render inside the box. Omit size to auto-fit width from the label. Vertical stacks garble edges — avoid. Spec skeleton: {"schema_version":"diagram.document.v0",
-  "id":"ds-compare","title":"<question short>","kind":"flow","canvas":
-  {"units":"logical","grid":{"enabled":true,"size":1,"snap":true},
-  "viewport":{"x":0,"y":0,"zoom":1},"theme":"default"},"nodes":[...],"edges":[...]}
-  One process box per criterion row; label each box "<criterion>:
-1.84 <short> | 1.85 <short>";
-  chain boxes top-to-bottom (ports in-left/out-right is for horizontal flows;
-  for vertical stacks use side bottom/top ports) or lay out two columns
-  (1.84 left, 1.85 right) with criterion rows. NEVER answer with a bundled
-  example (minimal-flow etc.) — examples are for learning the schema only.
+  object> inline (no file write needed), using THIS layout exactly:
+  - One ROW per criterion: left box x=2 w=22, right box x=32 w=22, y = 2 + row*6,
+    h=3. Left label: "<Criterion>\n1.84: <short>"; right label: "1.85: <short>".
+    Keep every label line <= 16 chars (longer truncates). Max 4 rows.
+  - Ports: left box in=left out=right; right box in=left out=right.
+  - Edge per row: {from:<leftId>, to:<rightId>, type:flow} (horizontal only).
+  - Node template: {id,type:process,label,position:{x,y},size:{w:22,h:3},ports}
+  NEVER vertical stacks (edges garble), NEVER bundled examples
+  (minimal-flow etc. — schema reference only), NEVER improvised coordinates.
   Paste the rendered terminal output after the comparison table. Only skip
+  when diagram_render itself errors; then say so in one line.
   when diagram_render itself errors; then say so in one line.
 
 ## Failure policy
