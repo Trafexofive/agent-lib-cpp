@@ -229,6 +229,43 @@ static void applyConfig(CliConfig& cli, const std::map<std::string, std::string>
 // ═══════════════════════════════════════════════════════════════════════
 static CliConfig parseArgs(int argc, char* argv[]) {
     CliConfig cli;
+    // /deepsearch entry: --deepsearch[=Q] (or --deepsearch Q) launches the
+    // DeepSearch orchestrator manifest. Pre-scanned out of argv so the
+    // optional-argument normalization below stays untouched.
+    std::vector<char*> ownedArgv;
+    char** effArgv = argv;
+    int effArgc = argc;
+    for (int i = 1; i < argc && i <= 2; ++i) {
+        std::string a = argv[i];
+        std::string question;
+        int consumed = 0;
+        if (a == "--deepsearch") {
+            consumed = 1;
+            if (i + 1 < argc && argv[i + 1][0] != '-') {
+                question = argv[i + 1];
+                consumed = 2;
+            }
+        } else if (a.rfind("--deepsearch=", 0) == 0) {
+            consumed = 1;
+            question = a.substr(13);
+        } else {
+            continue;
+        }
+        cli.manifestPath = "deepsearch";
+        if (!question.empty()) cli.prompt = question;
+        ownedArgv.push_back(argv[0]);
+        for (int j = 1; j < argc; ++j) {
+            if (j >= i && j < i + consumed) continue;
+            ownedArgv.push_back(argv[j]);
+        }
+        ownedArgv.push_back(nullptr);
+        effArgv = ownedArgv.data();
+        effArgc = (int)ownedArgv.size() - 1;
+        break;
+    }
+    argc = effArgc;
+    argv = effArgv;
+
 
     // Long options + shorts derived from the flag registry (P7): cliFlags()
     // is the single source for names, arg kinds, scopes and return vals.
