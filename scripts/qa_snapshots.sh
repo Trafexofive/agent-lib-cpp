@@ -101,11 +101,27 @@ sc_sessions() {
   keys 1 u; shot 31-sessions-subs-on
   check sessions '<action|<harness' "$OUT/31-sessions-subs-on.txt" "no raw XML in sessions list"
   # Rename (N): prompt renders, typed name lands in list + file; restore after.
+  # Filter first so the target row is deterministic (not whatever is on top).
+  tmux send-keys -t qa '/'; sleep 0.6; tmux send-keys -t qa 'Ping'; sleep 1; tmux send-keys -t qa Enter; sleep 0.8
   tmux send-keys -t qa N; sleep 1; shot 32-rename-prompt
   check_present sessions 'rename>' "$OUT/32-rename-prompt.txt" "rename prompt rendered"
-  tmux send-keys -t qa BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace BSpace; sleep 0.5
-  tmux send-keys -t qa 'qa-rename-check'; sleep 0.5; tmux send-keys -t qa Enter; sleep 1.5; shot 33-renamed
-  check_present sessions 'qa-rename-check' "$OUT/33-renamed.txt" "renamed session shows new name"
+  tmux send-keys -t qa C-u; sleep 0.5
+  tmux send-keys -t qa 'qa-rename-check'; sleep 0.5; tmux send-keys -t qa Enter; sleep 1; shot 33-renamed
+  # Assert via the session file (list may still be filtered): name persisted?
+  python3 - "$ROOT" >> "$OUT/33-renamed.txt" <<'PYEOF'
+import json, pathlib, sys
+got = ''
+for f in (pathlib.Path(sys.argv[1]) / '.cortex' / 'sessions').glob('*.json'):
+    try:
+        n = (json.load(open(f)).get('metadata') or {}).get('name')
+    except Exception:
+        continue
+    if n == 'qa-rename-check':
+        got = n
+        break
+print(got)
+PYEOF
+  check_present sessions 'qa-rename-check' "$OUT/33-renamed.txt" "renamed session persisted to file"
   python3 - "$ROOT" <<'PYEOF'
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1]) / '.cortex' / 'sessions'
@@ -120,6 +136,7 @@ for f in root.glob('*.json'):
         d['metadata'] = md
         f.write_text(json.dumps(d))
 PYEOF
+  tmux send-keys -t qa Escape; sleep 0.6
   stop
 }
 

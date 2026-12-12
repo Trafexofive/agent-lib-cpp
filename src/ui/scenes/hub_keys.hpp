@@ -80,6 +80,10 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
             if (!rb.empty()) rb.pop_back();
             return true;
         }
+        if (event.code == KeyCode::Character && event.ctrl() && event.ch == 'u') {
+            dash.renameBuffer.clear();  // Ctrl-U: clear line
+            return true;
+        }
         if (event.code == KeyCode::Character && !event.ctrl() && !event.alt())
             if (dash.renameBuffer.size() < 80) dash.renameBuffer.push_back(event.ch);
         return true;
