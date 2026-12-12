@@ -447,6 +447,18 @@ class Renderer:
         self.nodes = {n["id"]: n for n in doc.get("nodes", [])}
 
     def render(self) -> str:
+        # Overlap guardrail: overlapping boxes render as garbled mush the
+        # model then pastes verbatim. Fail loudly with the offending pair so
+        # the author can re-space and retry (error surfaces to the caller).
+        _rects = [(nid, self._node_rect(n)) for nid, n in self.nodes.items()]
+        for _i in range(len(_rects)):
+            for _j in range(_i + 1, len(_rects)):
+                _a, _b = _rects[_i][1], _rects[_j][1]
+                if (_a.x < _b.x + _b.w and _b.x < _a.x + _a.w and
+                        _a.y < _b.y + _b.h and _b.y < _a.y + _a.h):
+                    raise ValueError(
+                        f"boxes overlap: {_rects[_i][0]!r} and {_rects[_j][0]!r} "
+                        "intersect — increase x/y spacing (step >= box width + 4) and retry")
         self._draw_groups()
         self._draw_edges()
         self._draw_nodes()
