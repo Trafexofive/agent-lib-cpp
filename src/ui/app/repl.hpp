@@ -166,8 +166,9 @@ inline int runInkcellRepl(const InkcellAppConfig &cfg, Agent &agent,
 
     // Seed prompt or resumed session go straight to agent; bare launch opens
     // dashboard.
-    bool startAtDashboard = cfg.manifestPath.empty() &&
-                            cfg.initialPrompt.empty() && cfg.sessionId.empty();
+    bool startAtDashboard = cfg.bareLaunch ||
+                            (cfg.manifestPath.empty() &&
+                             cfg.initialPrompt.empty() && cfg.sessionId.empty());
     auto app = makeInkcellApp(cfg, bridge, model, startAtDashboard);
     model->engineRef = &app.engine();
     // Fullscreen child TUI (art) — suspend/resume alt-screen + force full frame.

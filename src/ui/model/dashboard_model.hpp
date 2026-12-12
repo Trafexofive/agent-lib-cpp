@@ -447,6 +447,13 @@ struct DashboardState {
 
     void refreshSessions(const session::SessionManager& manager = session::SessionManager(),
                          bool globalScope = false) {
+        // Preserve cursor BY ID across rebuilds: list order is live-first /
+        // recency, so keeping the numeric index alone made selection jump
+        // to a different session whenever files changed under us.
+        std::string keepId = pendingSessionCursorId;
+        if (keepId.empty() && sessionIndex >= 0 &&
+            sessionIndex < static_cast<int>(sessions.size()))
+            keepId = sessions[static_cast<size_t>(sessionIndex)].id;
         // Global view is store-only (identical from any CWD); per-project
         // keeps the CWD-local fallback then filters by current-CWD slug.
         sessions = manager.list(!globalScope);
@@ -493,8 +500,24 @@ struct DashboardState {
             }
             sessions = std::move(hit);
         }
-        // One-shot restore: land on the remembered session, then forget it so
-        // normal navigation is never fought by a stale preference.
+        // Restore: land on the preserved session (pending pref wins, else
+        // the pre-rebuild selection by id), then forget the one-shot pref.
+        if (!keepId.empty()) {
+            pendingSessionCursorId.clear();
+            bool found = false;
+            for (int i = 0; i < static_cast<int>(sessions.size()); ++i) {
+                if (sessions[static_cast<size_t>(i)].id == keepId) {
+                    sessionIndex = i;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                sessionIndex = sessions.empty()
+                    ? 0
+                    : std::max(0, std::min(sessionIndex,
+                                           static_cast<int>(sessions.size()) - 1));
+        }
         if (!pendingSessionCursorId.empty()) {
             for (int i = 0; i < static_cast<int>(sessions.size()); ++i) {
                 if (sessions[static_cast<size_t>(i)].id == pendingSessionCursorId) {

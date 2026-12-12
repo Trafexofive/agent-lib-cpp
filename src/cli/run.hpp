@@ -569,6 +569,7 @@ static int cmdRun(CliConfig& cli) {
         icfg.manifestPath = cli.manifestPath;
         icfg.manifestDir = cli.manifestDir;
         icfg.startAtManifests = cli.manifestPickerRequested;
+        icfg.bareLaunch = cli.manifestPath.empty() && cli.prompt.empty();
         icfg.harnessPath = acfg.harnessPath;
         icfg.systemPromptPath = acfg.systemPromptPath;
         icfg.personaPath = acfg.personaPath;

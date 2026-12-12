@@ -137,6 +137,17 @@ for f in root.glob('*.json'):
         f.write_text(json.dumps(d))
 PYEOF
   tmux send-keys -t qa Escape; sleep 0.6
+  # Nav: g = top, G = bottom, j/k move by one (vim list semantics).
+  sel_line() { grep -E '▌(◉|·)' "$1" | head -1; }
+  FIRST="$(sel_line "$OUT/33-renamed.txt")"
+  tmux send-keys -t qa G; sleep 1; shot 34-nav-bottom
+  BOTTOM="$(sel_line "$OUT/34-nav-bottom.txt")"
+  tmux send-keys -t qa g; sleep 1; shot 35-nav-top
+  TOP="$(sel_line "$OUT/35-nav-top.txt")"
+  if [[ -n "$BOTTOM" && "$BOTTOM" != "$TOP" ]]; then echo "ok    sessions  G/g jump to distinct ends"; else echo "FAIL  sessions  G/g jumps (top='$TOP' bottom='$BOTTOM')"; fails=$((fails+1)); fi
+  tmux send-keys -t qa j; sleep 0.8; shot 36-nav-down
+  DOWN="$(sel_line "$OUT/36-nav-down.txt")"
+  if [[ "$DOWN" != "$TOP" && -n "$DOWN" ]]; then echo "ok    sessions  j moves selection down"; else echo "FAIL  sessions  j did not move (down='$DOWN')"; fails=$((fails+1)); fi
   stop
 }
 

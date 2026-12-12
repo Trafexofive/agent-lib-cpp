@@ -434,12 +434,23 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                 break;
             case 'o':
             case 'O':
-            case 'g':
-            case 'G':
                 dash.select(model::DashboardSection::Home);
                 model_->launchError.clear();
                 bumpNotice();
                 return true;
+            case 'g':
+            case 'G': {
+                // Vim list jumps: g = top, G = bottom of the CURRENT list
+                // (was hijacked as a Home-section jump on every page).
+                const int dir = (event.ch == 'g') ? -1000000 : 1000000;
+                if (dash.section == model::DashboardSection::Sessions)
+                    dash.moveSession(dir);
+                else if (dash.section == model::DashboardSection::Home)
+                    dash.moveHome(dir);
+                else
+                    dash.moveManifest(dir);
+                return true;
+            }
             case 's':
             case 'S':
                 // Sessions jump. No Settings-only meaning: shader lives on the

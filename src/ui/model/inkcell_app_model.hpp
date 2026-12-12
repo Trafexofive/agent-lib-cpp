@@ -65,6 +65,9 @@ struct InkcellAppConfig {
     std::string initialPrompt;
     // Bare `-m` (no name): open the app directly on the manifests browser.
     bool startAtManifests = false;
+    // Bare launch (no -m, no prompt): boot on dashboard even when a
+    // --name-minted session id exists (naming must not hijack boot).
+    bool bareLaunch = false;
     // Chat render modifiers (orthogonal to -p / session / lifecycle).
     bool showThoughts = true;
     bool truncateBodies = false;
