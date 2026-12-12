@@ -500,6 +500,13 @@ static int cmdRun(CliConfig& cli) {
         // and no recorded session id stays entirely empty — no
         // auto-mint, no metadata file. The Sessions hub will only see
         // previously-persisted real sessions on disk.
+        // Exception: an explicit --name is operator intent to keep the
+        // session — mint + persist it so named launches always land on
+        // disk (test sessions stay findable in the Sessions list).
+        if (promptSessionId.empty() && !cli.noSession && !cli.sessionName.empty()) {
+            promptSessionId = session::mintSessionId();
+            session::activeSession().set(promptSessionId, false);
+        }
         if (!cli.noSession && !promptSessionId.empty())
             persistSessionMetadata(promptSessionId, cli, acfg);
 
@@ -547,6 +554,12 @@ static int cmdRun(CliConfig& cli) {
             cli.noSession
                 ? ""
                 : (activeSessionId.empty() ? resolveSessionId(cli, false) : activeSessionId);
+        // Explicit --name = intent to keep: mint so the named session lands
+        // on disk and stays findable in the Sessions list.
+        if (experimentalSessionId.empty() && !cli.noSession && !cli.sessionName.empty()) {
+            experimentalSessionId = session::mintSessionId();
+            session::activeSession().set(experimentalSessionId, false);
+        }
         if (!cli.noSession && !experimentalSessionId.empty())
             persistSessionMetadata(experimentalSessionId, cli, acfg);
         ui::InkcellAppConfig icfg;
