@@ -30,6 +30,11 @@ input_schema:
     example:
       type: string
       description: "Bundled example name, e.g. minimal-flow, runtime-loop, ansi-showcase."
+    spec:
+      description: "Inline diagram.document.v0 spec (object or JSON string). Preferred for generated diagrams."
+      anyOf:
+        - type: object
+        - type: string
     preset:
       type: string
       enum: [compact, wide, neon, poster]

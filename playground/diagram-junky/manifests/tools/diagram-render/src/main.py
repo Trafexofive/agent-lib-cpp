@@ -61,12 +61,23 @@ def build_command(params: dict[str, Any]) -> list[str]:
 
     example = params.get("example")
     path = params.get("path")
-    if example:
+    spec = params.get("spec")
+    if spec:
+        # Inline diagram.document.v0 spec (dict or JSON string): materialize
+        # to a temp file so render.py can consume it by path. Lets callers
+        # without fs_write render real diagrams in one call.
+        import tempfile
+        text = spec if isinstance(spec, str) else json.dumps(spec)
+        fd, tmp = tempfile.mkstemp(prefix="ds-diagram-", suffix=".diagram.json")
+        with open(fd, "w") as fh:
+            fh.write(text)
+        cmd.append(tmp)
+    elif example:
         cmd += ["--example", str(example)]
     elif path:
         cmd.append(str(path))
     else:
-        raise ValueError("path or example is required for this action")
+        raise ValueError("path, example, or spec is required for this action")
 
     if action == "inspect":
         cmd.append("--inspect")
