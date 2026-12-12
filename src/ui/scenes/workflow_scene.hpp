@@ -37,8 +37,9 @@ class WorkflowScene final : public BaseScene {
         const std::string n = model_->activeWorkflowName.empty()
                                   ? "workflow"
                                   : model_->activeWorkflowName;
+        buildInputFields();
         model_->dashboard.notice =
-            "workflow · " + n + " · ↵ run · [] node · +/- zoom · r reload · x stop · m hub";
+            "workflow · " + n + " · ↵ run · i inputs · [] node · +/- zoom · r reload · x stop · m hub";
     }
 
     bool on_key(const inkcell::KeyEvent& event) override {
@@ -65,6 +66,52 @@ class WorkflowScene final : public BaseScene {
             return true;
         }
 
+        // ── Inputs panel: editing capture first, then panel nav ──
+        if (wfEditing_) {
+            if (event.code == KeyCode::Escape) {
+                wfEditing_ = false;
+                return true;
+            }
+            if (event.code == KeyCode::Enter) {
+                if (wfFieldCursor_ >= 0 && wfFieldCursor_ < (int)wfFields_.size())
+                    wfFields_[static_cast<size_t>(wfFieldCursor_)].value = wfEditBuf_;
+                wfEditing_ = false;
+                return true;
+            }
+            if (event.code == KeyCode::Backspace) {
+                if (!wfEditBuf_.empty()) wfEditBuf_.pop_back();
+                return true;
+            }
+            if (event.code == KeyCode::Character && !event.ctrl() && event.ch >= 32 &&
+                event.ch < 127) {
+                wfEditBuf_.push_back(static_cast<char>(event.ch));
+                return true;
+            }
+            return true;
+        }
+        if (event.code == KeyCode::Character && event.ch == 'i' && !event.ctrl()) {
+            wfInputsOpen_ = !wfInputsOpen_;
+            if (wfInputsOpen_) buildInputFields();
+            return true;
+        }
+        if (wfInputsOpen_) {
+            if (event.code == KeyCode::Character && (event.ch == 'j' || event.ch == 'J') && !event.ctrl()) {
+                if (!wfFields_.empty())
+                    wfFieldCursor_ = std::min(wfFieldCursor_ + 1, (int)wfFields_.size() - 1);
+                return true;
+            }
+            if (event.code == KeyCode::Character && (event.ch == 'k' || event.ch == 'K') && !event.ctrl()) {
+                if (wfFieldCursor_ > 0) --wfFieldCursor_;
+                return true;
+            }
+            if (event.code == KeyCode::Enter) {
+                if (wfFieldCursor_ >= 0 && wfFieldCursor_ < (int)wfFields_.size()) {
+                    wfEditing_ = true;
+                    wfEditBuf_ = wfFields_[static_cast<size_t>(wfFieldCursor_)].value;
+                }
+                return true;
+            }
+        }
         if (event.code == KeyCode::Backspace) {
             model_->requestRoute(PendingRoute::Main);
             return true;
@@ -176,9 +223,81 @@ class WorkflowScene final : public BaseScene {
         int y = p.y + 1;
         inkcell::Rect stage{p.x, y, p.w, std::max(6, p.bottom() - y)};
         components::drawWorkflowDetail(surface, stage, m, *model_, gfx::nowSeconds());
+        // Inputs panel overlay (bottom strip) when open.
+        if (wfInputsOpen_) {
+            const int rows = (int)wfFields_.size() + 2;
+            const int ph = std::min(std::max(4, p.h / 3), rows);
+            inkcell::Rect panel{p.x, p.bottom() - ph, p.w, ph};
+            surface.fill(panel, " ", theme::panel_2());
+            int py = panel.y;
+            surface.text({panel.x + 1, py++},
+                         inkcell::text::truncate(
+                             "INPUTS \u00b7 j/k move \u00b7 Enter edit \u00b7 i close \u00b7 Enter(run) after close",
+                             std::max(8, panel.w - 2)),
+                         theme::dim());
+            for (size_t fi = 0; fi < wfFields_.size() && py < panel.bottom(); ++fi) {
+                const auto& f = wfFields_[fi];
+                const bool sel = (int)fi == wfFieldCursor_;
+                std::string val = f.value;
+                if (sel && wfEditing_) val = wfEditBuf_ + "\u258c";
+                std::string line = (sel ? "\u203a " : "  ") + f.name +
+                                   (f.required ? "*" : "") + " = " + val;
+                surface.text({panel.x + 1, py++},
+                             inkcell::text::truncate(line, std::max(8, panel.w - 2)),
+                             sel ? theme::bright() : theme::text());
+            }
+            if (wfFields_.empty() && py < panel.bottom())
+                surface.text({panel.x + 1, py}, "(no input schema fields)", theme::italic_dim());
+        }
+
     }
 
    private:
+    // ── Run-inputs panel (schema fields, inline editing) ─────────────
+    struct WfField { std::string name; std::string value; bool required = false; };
+    std::vector<WfField> wfFields_;
+    std::string wfFieldsPath_;
+    bool wfInputsOpen_ = false;
+    bool wfEditing_ = false;
+    int wfFieldCursor_ = 0;
+    std::string wfEditBuf_;
+
+    void buildInputFields() {
+        const std::string& path = model_->activeWorkflowManifestPath;
+        if (path.empty() || path == wfFieldsPath_) return;
+        wfFieldsPath_ = path;
+        wfFields_.clear();
+        wfFieldCursor_ = 0;
+        auto& eng = workflows::WorkflowEngine::instance();
+        auto& loaded = eng.load(path);
+        if (!loaded.isValid()) return;
+        const Json::Value& schema = loaded.manifest().inputSchema;
+        if (!schema.isObject()) return;
+        const Json::Value props = schema.get("properties", Json::Value());
+        const Json::Value req = schema.get("required", Json::Value());
+        if (!props.isObject()) return;
+        for (const auto& name : props.getMemberNames()) {
+            const Json::Value& spec = props[name];
+            WfField f;
+            f.name = name;
+            f.value = spec.get("default", "").asString();
+            if (req.isArray()) {
+                for (const auto& r : req)
+                    if (r.asString() == name) f.required = true;
+            }
+            wfFields_.push_back(std::move(f));
+        }
+    }
+
+    void collectRunInputs() {
+        Json::Value obj(Json::objectValue);
+        for (const auto& f : wfFields_) {
+            if (!f.value.empty()) obj[f.name] = f.value;
+        }
+        Json::StreamWriterBuilder wb;
+        wb["indentation"] = "";
+        model_->pendingRunInputsJson = Json::writeString(wb, obj);
+    }
     void tryRun() {
         auto& dash = model_->dashboard;
         const std::string& path = model_->activeWorkflowManifestPath;
@@ -194,6 +313,7 @@ class WorkflowScene final : public BaseScene {
             dash.flashNotice("already running · Esc/x stop");
             return;
         }
+        collectRunInputs();
         model_->pendingRunWorkflow = path;
         dash.wfCanvasFocus = true;
         dash.flashNotice("running " + model_->activeWorkflowName + "…");

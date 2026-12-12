@@ -196,8 +196,17 @@ inline int runInkcellRepl(const InkcellAppConfig &cfg, Agent &agent,
                 model.dashboard.notice = "workflow running…";
                 wfWorker = std::thread([&model, &bridge, path, &wfBusy]() {
                     try {
+                        Json::Value runInputs;
+                        if (!model.pendingRunInputsJson.empty()) {
+                            Json::CharReaderBuilder rb;
+                            std::unique_ptr<Json::CharReader> rd(rb.newCharReader());
+                            rd->parse(model.pendingRunInputsJson.data(),
+                                      model.pendingRunInputsJson.data() + model.pendingRunInputsJson.size(),
+                                      &runInputs, nullptr);
+                            model.pendingRunInputsJson.clear();
+                        }
                         auto result = model::runWorkflowOnHub(
-                            path, model.workflowRun, &bridge);
+                            path, model.workflowRun, &bridge, runInputs);
                         if (result.success) {
                             model.dashboard.notice =
                                 "workflow ok · " + result.workflowName + " · " +

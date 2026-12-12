@@ -58,7 +58,8 @@ inline void seedHubDefaults(Json::Value& input) {
 }  // namespace detail
 
 inline workflows::WorkflowResult runWorkflowOnHub(const std::string& path, WorkflowRunHub& hub,
-                                                  AgentBridge* bridge = nullptr) {
+                                                  AgentBridge* bridge = nullptr,
+                                                  const Json::Value& userInputs = Json::Value()) {
     auto& engine = workflows::WorkflowEngine::instance();
     auto& loaded = engine.load(path);
     if (!loaded.isValid()) {
@@ -172,6 +173,11 @@ inline workflows::WorkflowResult runWorkflowOnHub(const std::string& path, Workf
 
     hub.markRunning();
     Json::Value input = defaultInputFromSchema(mf.inputSchema);
+    // WorkflowScene inputs panel: user edits win over schema defaults.
+    if (userInputs.isObject()) {
+        for (const auto& k : userInputs.getMemberNames())
+            input[k] = userInputs[k];
+    }
     detail::seedHubDefaults(input);
 
     hub.note("input", "topic=" + input.get("topic", "").asString() +

@@ -171,6 +171,7 @@ struct ShellModel : TimelineStore {
     std::string launchError;  // last hot-swap failure (surfaced on Home/app bar)
     // Hub Enter on kind=workflow — REPL tick runs WorkflowEngine on a worker.
     std::string pendingRunWorkflow;
+    std::string pendingRunInputsJson;  // workflow inputs panel -> runner (JSON object)
     bool pendingStopWorkflow = false;
     // Shared live run hub (worker writes, UI snapshots).
     model::WorkflowRunHub workflowRun;
