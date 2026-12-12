@@ -278,6 +278,7 @@ static int cmdRun(CliConfig& cli) {
                       << "': " << err << "\n";
     }
 
+    const bool bareLaunchIntent = cli.manifestPath.empty() && cli.prompt.empty();
     // Bare launch: resolve the CONFIGURED default agent manifest
     // (settings session.default_agent, env override) before builtin
     // fallback. Builtin remains the final fallback when unresolvable.
@@ -566,6 +567,7 @@ static int cmdRun(CliConfig& cli) {
             icfg.systemPromptPath = acfg.systemPromptPath;
             icfg.personaPath = acfg.personaPath;
             icfg.sessionId = promptSessionId;
+            icfg.bareLaunch = bareLaunchIntent;
             icfg.toolCount = static_cast<int>(allSchemas.size());
             icfg.feedCount = static_cast<int>(agent.feedNames().size());
             icfg.relicCount = static_cast<int>(agent.relicNames().size());
@@ -606,7 +608,7 @@ static int cmdRun(CliConfig& cli) {
         icfg.manifestPath = cli.manifestPath;
         icfg.manifestDir = cli.manifestDir;
         icfg.startAtManifests = cli.manifestPickerRequested;
-        icfg.bareLaunch = cli.manifestPath.empty() && cli.prompt.empty();
+        icfg.bareLaunch = bareLaunchIntent;
         icfg.harnessPath = acfg.harnessPath;
         icfg.systemPromptPath = acfg.systemPromptPath;
         icfg.personaPath = acfg.personaPath;

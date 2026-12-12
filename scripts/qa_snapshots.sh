@@ -49,7 +49,7 @@ frag_check() { # scenario file — stray fragment lines: only spaces + go/er/pp 
 start() { # session-name extra-args...
   tmux kill-session -t qa 2>/dev/null
   mkdir -p "$OUT/xdg"
-  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg $BIN --name qa-$1 ${2:-}"
+  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg CORTEX_FRAME_LOG=${CORTEX_FRAME_LOG:-} CORTEX_FRAME_LOG_MS=${CORTEX_FRAME_LOG_MS:-4} $BIN --name qa-$1 ${2:-}"
   sleep 7
 }
 stop() { tmux kill-session -t qa 2>/dev/null; }
@@ -60,7 +60,7 @@ sc_hub_tour() {
   shot 01-home; frag_check hub-tour "$OUT/01-home.txt"
   keys 1 s; shot 02-sessions; frag_check hub-tour "$OUT/02-sessions.txt"
   keys 1 l; shot 03-relics; frag_check hub-tour "$OUT/03-relics.txt"
-  keys 1 g; shot 04-home-again; frag_check hub-tour "$OUT/04-home-again.txt"
+  keys 1 o; shot 04-home-again; frag_check hub-tour "$OUT/04-home-again.txt"
   keys 1 a; keys 1 0; shot 05-manifests; frag_check hub-tour "$OUT/05-manifests.txt"
   cut -c110- "$OUT/05-manifests.txt" > "$OUT/05-manifests-detail.txt"
   check_present hub-tour 'launchable|engine' "$OUT/05-manifests-detail.txt" "detail card present on right"

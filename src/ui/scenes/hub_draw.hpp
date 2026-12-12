@@ -34,7 +34,8 @@ struct ScopedProbe {
         const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
                             std::chrono::steady_clock::now() - t0)
                             .count();
-        if (us < 2000) return;
+        static const long long minUs = [] { const char* e = std::getenv("CORTEX_PROBE_US"); return e ? std::atoll(e) : 2000LL; }();
+        if (us < minUs) return;
         if (FILE* f = std::fopen(path, "a")) {
             std::fprintf(f, "    probe %-22s %lld us%c", name,
                          static_cast<long long>(us), 10);
@@ -45,6 +46,7 @@ struct ScopedProbe {
 }  // namespace detail
 
 inline void MainScene::drawAppBar(inkcell::Surface& surface, inkcell::Rect page, layout::DensityTier tier) const {
+    detail::ScopedProbe probe("appbar");
     auto bar = theme::panel_2();
     // Two rows only — no hairline under bar; wallpaper/ripple owns the gap.
     surface.fill({page.x, page.y, page.w, 2}, " ", bar);
@@ -182,6 +184,7 @@ inline void MainScene::metricTile(inkcell::Surface& surface, inkcell::Rect r, co
 }
 
 inline void MainScene::drawHome(inkcell::Surface& surface, inkcell::Rect frame) const {
+    detail::ScopedProbe probe("home.page");
     const auto& dash = model_->dashboard;
     const std::string name = activeName();
     const std::string engine =
@@ -334,6 +337,7 @@ inline float selAnimTFor(const model::DashboardState& dashIn, int key) {
 }
 
 inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect frame) const {
+    detail::ScopedProbe probe("sessions.page");
     const auto& dash = model_->dashboard;
     const std::string& liveId = model_->activeSessionId;
     const bool liveTurn = model_->running;
@@ -819,6 +823,7 @@ inline void MainScene::paintManifestDetail(inkcell::Surface& s, inkcell::Rect in
 }
 
 inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect frame) const {
+    detail::ScopedProbe probe("manifests.page");
     const auto& dash = model_->dashboard;
     auto L = layout::manifestLayoutFor(frame.w);
 
