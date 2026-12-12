@@ -134,8 +134,34 @@ sc_settings_audit() {
   stop
 }
 
+sc_chatpowers() {
+  tmux kill-session -t qa 2>/dev/null
+  mkdir -p "$OUT/xdg"
+  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg $BIN --session agent-lib-cpp-1796927543443 --name qa-powers"
+  sleep 9
+  tmux send-keys -t qa Escape; sleep 1
+  tmux send-keys -t qa Space; sleep 1
+  tmux send-keys -t qa p; sleep 1.2; shot 60-pipe-composer
+  check_present chat-powers 'Research question' "$OUT/60-pipe-composer.txt" "pipe fills composer with block text"
+  tmux send-keys -t qa Escape; sleep 1
+  tmux send-keys -t qa C-z; sleep 1.5; shot 61-pop
+  check_present chat-powers 'hist ' "$OUT/61-pop.txt" "after pop footer renders"
+  tmux send-keys -t qa C-o; sleep 0.8; tmux send-keys -t qa C-o; sleep 1.5; shot 62-altview
+  check_present chat-powers 'BLOCK INSPECTOR' "$OUT/62-altview.txt" "alt two-pane inspector renders"
+  tmux send-keys -t qa C-o; sleep 0.6
+  tmux send-keys -t qa C-g; sleep 1.5; shot 63-canvas
+  check_present chat-powers 'CONTEXT CANVAS' "$OUT/63-canvas.txt" "context canvas renders"
+  tmux send-keys -t qa q; sleep 0.8
+  tmux send-keys -t qa C-a; sleep 1.5; shot 64-artifacts
+  check_present chat-powers 'ARTIFACTS' "$OUT/64-artifacts.txt" "artifacts browser renders"
+  tmux send-keys -t qa Enter; sleep 1.2; shot 65-artifact-preview
+  check_present chat-powers 'ARTIFACTS' "$OUT/65-artifact-preview.txt" "artifact preview renders"
+  check_present chat-powers '.artifacts/' "$OUT/65-artifact-preview.txt" "preview shows artifact path"
+  stop
+}
+
 ran=0
-for sc in ${@:-hub-tour help nested sessions header settings-audit}; do
+for sc in ${@:-hub-tour help nested sessions header settings-audit chatpowers}; do
   case "$sc" in
     hub-tour) sc_hub_tour ;;
     help) sc_help ;;
@@ -143,6 +169,7 @@ for sc in ${@:-hub-tour help nested sessions header settings-audit}; do
     sessions) sc_sessions ;;
     header) sc_header ;;
     settings-audit) sc_settings_audit ;;
+    chatpowers) sc_chatpowers ;;
     *) note "unknown scenario: $sc"; fails=$((fails+1)) ;;
   esac
   ran=$((ran+1))
