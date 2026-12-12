@@ -288,8 +288,14 @@ std::vector<SessionManager::SessionInfo> SessionManager::list(bool includeCwdLeg
                             auto nl = body.find('\n');
                             if (nl != std::string::npos)
                                 body = body.substr(0, nl);
-                            if (body.size() > 48)
-                                body = body.substr(0, 45) + "...";
+                            if (body.size() > 48) {
+                                size_t cut = 45;
+                                // UTF-8 boundary: never split a codepoint (� bug).
+                                while (cut > 0 && cut < body.size() &&
+                                       (static_cast<unsigned char>(body[cut]) & 0xC0) == 0x80)
+                                    --cut;
+                                body = body.substr(0, cut) + "...";
+                            }
                             info.title = body;
                             break;
                         }

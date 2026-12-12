@@ -135,6 +135,10 @@ sc_settings_audit() {
 }
 
 sc_chatpowers() {
+  # Resumes the operator DeepSearch session read-mostly: back it up so pop/test
+  # turns never persist damage into it.
+  local dsfile="$ROOT/.cortex/sessions/agent-lib-cpp-1796927543443.json"
+  [ -f "$dsfile" ] && cp "$dsfile" "$OUT/deepsearch-session-backup.json"
   tmux kill-session -t qa 2>/dev/null
   mkdir -p "$OUT/xdg"
   tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg $BIN --session agent-lib-cpp-1796927543443 --name qa-powers"
@@ -158,6 +162,7 @@ sc_chatpowers() {
   check_present chat-powers 'ARTIFACTS' "$OUT/65-artifact-preview.txt" "artifact preview renders"
   check_present chat-powers '.artifacts/' "$OUT/65-artifact-preview.txt" "preview shows artifact path"
   stop
+  [ -f "$OUT/deepsearch-session-backup.json" ] && cp "$OUT/deepsearch-session-backup.json" "$ROOT/.cortex/sessions/agent-lib-cpp-1796927543443.json"
 }
 
 ran=0
