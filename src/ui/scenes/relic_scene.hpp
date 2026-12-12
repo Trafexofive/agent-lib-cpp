@@ -7,12 +7,16 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <chrono>
+
+#include <curl/curl.h>
 
 #include "base_scene.hpp"
 #include "src/manifest/mini_yaml.hpp"
 #include "src/ui/chat/chat_view.hpp"
 #include "src/ui/components/cmd_palette.hpp"
 #include "src/ui/model/ui_prefs.hpp"
+#include "src/relics/reliquary.hpp"
 
 namespace cortex::mk3::ui::scenes {
 
@@ -61,6 +65,17 @@ class RelicScene final : public BaseScene {
             model_->dashboard.flashNotice("relic · refreshed");
             return true;
         }
+        if (event.code == KeyCode::Character && event.ch == 'p' && !event.ctrl() &&
+            !event.shift()) {
+            if (epFocus_ >= 0 && epFocus_ < (int)endpoints_.size())
+                probeOne(endpoints_[static_cast<size_t>(epFocus_)]);
+            return true;
+        }
+        if (event.code == KeyCode::Character && event.ch == 'P' && !event.ctrl()) {
+            for (auto& e : endpoints_) probeOne(e);
+            model_->dashboard.flashNotice("relic · probed all endpoints");
+            return true;
+        }
         if (event.code == KeyCode::Character && (event.ch == 'j' || event.ch == 'J')) {
             if (!endpoints_.empty())
                 epFocus_ = std::min(epFocus_ + 1, (int)endpoints_.size() - 1);
@@ -96,13 +111,16 @@ class RelicScene final : public BaseScene {
         }
         y++;
 
-        // Health chip
-        auto st = endpoints_.empty() ? theme::amber() : theme::green();
-        surface.text({p.x, y++},
-                     endpoints_.empty() ? "○ no endpoints parsed"
-                                        : ("● " + std::to_string(endpoints_.size()) +
-                                           " endpoint(s)"),
-                     st);
+        // Live health chip (registry truth, not endpoint-count fiction).
+        {
+            std::string htxt;
+            auto hst = theme::amber();
+            if (liveHealth_ == "healthy") { htxt = "● healthy (registry)"; hst = theme::green(); }
+            else if (liveHealth_ == "down") { htxt = "○ down (registry)"; hst = theme::red(); }
+            else if (liveHealth_ == "unregistered") { htxt = "? manifest only (not registered)"; }
+            else { htxt = endpoints_.empty() ? "○ no endpoints parsed" : "● " + std::to_string(endpoints_.size()) + " endpoint(s)"; }
+            surface.text({p.x, y++}, inkcell::text::truncate(htxt, p.w), hst);
+        }
         y++;
 
         surface.text({p.x, y++}, "ENDPOINTS", theme::violet_soft());
@@ -110,20 +128,43 @@ class RelicScene final : public BaseScene {
             surface.text({p.x, y++}, "  (none in relic.yml)", theme::italic_dim());
         } else {
             for (int i = 0; i < (int)endpoints_.size() && y < p.y + p.h - 4; ++i) {
+                const auto& ep = endpoints_[static_cast<size_t>(i)];
                 bool sel = (i == epFocus_);
-                std::string line = (sel ? "› " : "  ") + endpoints_[static_cast<size_t>(i)];
-                surface.text({p.x, y++}, inkcell::text::truncate(line, p.w),
+                std::string left = (sel ? "› " : "  ");
+                if (!ep.method.empty()) left += ep.method + " ";
+                left += ep.url;
+                std::string right = ep.probed
+                    ? (ep.ok ? "✓ " : "✗ ") + ep.detail + " · " +
+                          std::to_string(ep.ms) + "ms"
+                    : std::string("unprobed");
+                const int rw = (int)inkcell::text::display_width(right);
+                surface.text({p.x, y},
+                             inkcell::text::truncate(left, std::max(8, p.w - rw - 2)),
                              sel ? theme::bright() : theme::text());
+                surface.text({p.x + p.w - rw - 1, y},
+                             inkcell::text::truncate(right, rw),
+                             ep.probed ? (ep.ok ? theme::green() : theme::red()) : theme::dim());
+                ++y;
             }
         }
 
+        if (!configRows_.empty()) {
+            if (y < p.y + p.h - 3) ++y;
+            if (y < p.y + p.h - 3) {
+                surface.text({p.x, y++}, "CONFIG", theme::violet_soft());
+                for (const auto& [k, v] : configRows_) {
+                    if (y >= p.y + p.h - 3) break;
+                    components::fieldLine(surface, p.x, y++, p.w, k, v);
+                }
+            }
+        }
         if (y < p.y + p.h - 3) {
             y++;
             if (!path_.empty() && y < p.y + p.h - 2)
                 surface.text({p.x, y++},
                              inkcell::text::truncate("path  " + path_, p.w), theme::dim());
             if (y < p.y + p.h - 1)
-                surface.text({p.x, y}, "j/k select · ↵ refresh · m hub", theme::italic_dim());
+                surface.text({p.x, y}, "j/k select · p probe · p probe · P probe all · ↵ refresh · m hub", theme::italic_dim());
         }
 
         if (model_->cmdPalette.open || model_->cmdPalette.closing)
@@ -157,18 +198,30 @@ class RelicScene final : public BaseScene {
         auto* eps = ManifestYaml::find(root, "endpoints");
         if (eps) {
             for (const auto& child : eps->children) {
-                std::string ep = child.value;
-                if (ep.empty()) ep = ManifestYaml::get(child, "name");
-                if (ep.empty()) ep = ManifestYaml::get(child, "url");
-                if (ep.empty() && !child.key.empty()) ep = child.key;
-                if (!ep.empty()) endpoints_.push_back(ep);
+                Endpoint ep;
+                ep.name = ManifestYaml::get(child, "name", child.key);
+                ep.url = ManifestYaml::get(child, "url", child.value);
+                if (ep.url.empty()) ep.url = child.key;
+                ep.method = ManifestYaml::get(child, "method");
+                if (!ep.url.empty()) endpoints_.push_back(ep);
             }
+        }
+        configRows_.clear();
+        for (const char* key : {"type", "runtime", "image", "command", "kind"}) {
+            const std::string v = ManifestYaml::get(root, key);
+            if (!v.empty()) configRows_.push_back({key, v});
+        }
+        {
+            const auto& hc = relics::Reliquary::instance().healthCheckAll();
+            auto hit = hc.find(name_);
+            liveHealth_ = hit == hc.end() ? "unregistered"
+                                          : (hit->second ? "healthy" : "down");
         }
         // Mirror into dashboard cache for cards
         auto& r = model_->dashboard.relicRun;
         r.relicName = name_;
-        r.endpoints = endpoints_;
-        r.endpoint = endpoints_.empty() ? std::string() : endpoints_.front();
+        r.endpoints.clear(); for (const auto& e : endpoints_) r.endpoints.push_back(e.url);
+        r.endpoint = endpoints_.empty() ? std::string() : endpoints_.front().url;
         r.healthy = !endpoints_.empty();
         r.output = std::to_string(endpoints_.size()) + " endpoint(s)";
     }
@@ -178,8 +231,58 @@ class RelicScene final : public BaseScene {
     std::string version_;
     std::string summary_;
     std::string category_;
-    std::vector<std::string> endpoints_;
+    struct Endpoint {
+        std::string name;
+        std::string url;
+        std::string method;
+        bool probed = false;
+        bool ok = false;
+        long ms = 0;
+        std::string detail;
+    };
+    std::vector<Endpoint> endpoints_;
+    std::vector<std::pair<std::string, std::string>> configRows_;
+    std::string liveHealth_;  // healthy | down | unregistered | ""
     int epFocus_ = 0;
+
+    static size_t discardCb(char*, size_t sz, size_t n, void*) { return sz * n; }
+
+    void probeOne(Endpoint& ep) {
+        const auto t0 = std::chrono::steady_clock::now();
+        ep.probed = true;
+        ep.ok = false;
+        ep.detail.clear();
+        auto done = [&]() {
+            ep.ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - t0)
+                        .count();
+        };
+        if (ep.url.rfind("http://", 0) == 0 || ep.url.rfind("https://", 0) == 0) {
+            CURL* c = curl_easy_init();
+            if (!c) { ep.detail = "curl init failed"; done(); return; }
+            char errbuf[CURL_ERROR_SIZE];
+            curl_easy_setopt(c, CURLOPT_URL, ep.url.c_str());
+            curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, discardCb);
+            curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, 1500L);
+            curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 1000L);
+            curl_easy_setopt(c, CURLOPT_ERRORBUFFER, errbuf);
+            errbuf[0] = 0;
+            const CURLcode rc = curl_easy_perform(c);
+            long code = 0;
+            curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+            curl_easy_cleanup(c);
+            if (rc == CURLE_OK) {
+                ep.ok = code >= 200 && code < 400;
+                ep.detail = std::to_string(code);
+            } else {
+                ep.detail = errbuf[0] ? errbuf : curl_easy_strerror(rc);
+            }
+            done();
+            return;
+        }
+        ep.detail = "non-http endpoint (skipped)";
+        done();
+    }
 };
 
 }  // namespace cortex::mk3::ui::scenes
