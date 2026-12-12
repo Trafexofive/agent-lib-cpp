@@ -110,3 +110,7 @@ Design/decisions: `docs/COMPACTION_PLAN.md`.
       inkcell/examples/sql-master (diagnostics done previously; edits pending).
 - [ ] **Draw first-entry spikes**: manifests/relics first-entry ~15ms
       (steady-state <3ms). Warm discovery/shader at boot idle if it bites.
+- [ ] **Terminal management / spawn TUIs from within** (deferred by operator
+      2026-12-12): shared terminal surface where LLM and operator can run
+      interactive TUIs in the same terminal. Decide before building (builds
+      in now vs later); bang shell escape is the stepping stone.
