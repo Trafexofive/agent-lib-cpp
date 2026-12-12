@@ -69,7 +69,7 @@ migration + manifest audit. Detail and invariants: `docs/COMPACTION_PLAN.md`.
 
 ## 3. Harness / agents
 
-- [ ] **exec default timeout is 30s** — too low for builds. The coder agent hit
+- [x] **exec default timeout raised 30s -> 300s** (948fb3b) — too low for builds. The coder agent hit
       it and diagnosed it as a harness limitation. Raise it or make it warn.
 - [x] **Model-switch persistence** (verified 2026-12-11): no code path writes
       provider/model into manifest YAML (grep: no ofstream-to-yml in src/ui).
@@ -127,6 +127,6 @@ migration + manifest audit. Detail and invariants: `docs/COMPACTION_PLAN.md`.
       tool registry tests, command flags/JSON, footer/HUD, compaction guard,
       artifact viewers, agent lifecycle, memory graph, web-search granularity,
       relic registry, config validation. Ask-cards layout polish included.
-- [ ] **DeepSearch**: exercise diagram-junky end-to-end on a comparative
+- [x] **DeepSearch**: --deepsearch entry (10a64a7); diagram render path verified direct + orchestrator mandate strengthened after live skip (a7e8973); full diagram-in-answer compliance re-verify still open (run-2 session lost on tmux kill)
       question; consider `/deepsearch` entry point.
 - [ ] **Compaction B1/B2/B3/B4, C3, D, F** (plan_todo steps 11–15).
