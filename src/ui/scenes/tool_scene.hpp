@@ -336,7 +336,7 @@ class ToolScene final : public BaseScene {
                 std::string line1 = sumLines.empty() ? "" : sumLines[0];
                 size_t hidden = descLines.size() > 1 ? descLines.size() - 1 : 0;
                 if (hidden > 0) {
-                    std::string hint = "  ⋯ +" + std::to_string(hidden) + " d";
+                    std::string hint = "  ⋯ +" + std::to_string(hidden) + " more (d)";
                     int hintW = inkcell::text::display_width(hint);
                     int avail = std::max(8, page.w - hintW - 1);
                     std::string cut = inkcell::text::truncate(line1, avail);
@@ -826,8 +826,23 @@ class ToolScene final : public BaseScene {
         if (p.h < 4) return;
         components::fillRect(s, {p.x, p.y + 1, p.w, p.h - 1}, theme::panel_bg());
 
-        const int listArea = std::max(1, p.h - 2);  // bottom 2 rows pinned
         int n = (int)fields.size();
+        const int repIdx = n > 0 ? std::max(0, std::min(formFocus_, n - 1)) : -1;
+        const bool editingNow = model_->composer.focused;
+        std::vector<std::string> descLines;
+        std::vector<std::string> paramLines;
+        std::string previewNow = viewedRunParamsJson();
+        if (!editingNow && repIdx >= 0) {
+            descLines = chat::wrapWordsLossless(fields[static_cast<size_t>(repIdx)].desc, std::max(8, p.w - 4));
+            if (descLines.size() > 5) descLines.resize(5);
+            if (previewNow.empty() || previewNow == "{}") previewNow.clear();
+            else {
+                paramLines = chat::wrapWordsLossless("params  " + previewNow, std::max(8, p.w - 4));
+                if (paramLines.size() > 6) paramLines.resize(6);
+            }
+        }
+        const int bottomRows = editingNow ? 2 : (int)descLines.size() + (int)paramLines.size();
+        const int listArea = std::max(1, p.h - 1 - bottomRows - (bottomRows > 0 ? 1 : 0));
         if (n > listArea && formScroll_ > n - listArea) formScroll_ = n - listArea;
 
         if (fields.empty()) {
@@ -844,11 +859,37 @@ class ToolScene final : public BaseScene {
             const bool sel = (i == formFocus_);
             components::fillRect(s, {p.x, ry, p.w, 1}, sel ? theme::panel_3() : theme::panel_bg());            if (sel) components::accentBar(s, p.x, ry, 1, theme::footer_accent_focus());
 
-            std::string chip = "[" + fieldTypeChip(f) + "]";
-            s.text({p.x + 2, ry}, chip, fieldTagStyle(f));
-            int nx = p.x + 2 + (int)chip.size() + 1;
+            // Bg-filled type chip (no brackets), like kindChip.
+            {
+                const std::string tag = fieldTypeChip(f);
+                const int tagW = (int)inkcell::text::display_width(tag) + 2;
+                auto tagHue = fieldTagStyle(f);
+                if (sel) {
+                    s.fill({p.x + 2, ry, tagW, 1}, " ", tagHue);
+                    auto st2 = theme::base_bg();
+                    st2.bold = true;
+                    s.text({p.x + 3, ry}, tag, st2);
+                } else {
+                    s.fill({p.x + 2, ry, tagW, 1}, " ", theme::panel_3());
+                    s.text({p.x + 3, ry}, tag, tagHue);
+                }
+            }
+            int nx = p.x + 2 + (int)inkcell::text::display_width(fieldTypeChip(f)) + 3;
             std::string namePart = f.name + (f.required ? " *" : "");
             std::string val = fieldValueString(f);
+            {
+                // Multiline values (real newlines or literal escapes) show
+                // first line + a line-count hint instead of raw escapes.
+                std::string flat;
+                int lines = 1;
+                for (size_t vi = 0; vi < val.size(); ++vi) {
+                    if (val[vi] == '\n') { ++lines; flat += " "; }
+                    else if (val[vi] == '\\' && vi + 1 < val.size() && val[vi + 1] == 'n') { ++lines; flat += " "; ++vi; }
+                    else flat += val[vi];
+                }
+                val = flat;
+                if (lines > 1) val += " ↵×" + std::to_string(lines);
+            }
             int avail = p.w - (nx - p.x);
 
             if (sel && model_->composer.focused) {
@@ -876,9 +917,13 @@ class ToolScene final : public BaseScene {
             // was blind. Two pinned rows: label/type + a live input box.
             components::fillRect(s, {p.x, fy, p.w, 1}, theme::panel_2());
             s.text({p.x + 2, fy}, "EDIT", theme::bright());
-            std::string chip = "[" + fieldTypeChip(rep) + "]";
-            s.text({p.x + 8, fy}, chip, fieldTagStyle(rep));
-            int ey = p.x + 8 + (int)chip.size() + 2;
+            std::string chip = fieldTypeChip(rep);
+            {
+                const int tagW = (int)inkcell::text::display_width(chip) + 2;
+                s.fill({p.x + 8, fy, tagW, 1}, " ", theme::panel_3());
+                s.text({p.x + 9, fy}, chip, fieldTagStyle(rep));
+            }
+            int ey = p.x + 8 + (int)inkcell::text::display_width(chip) + 3;
             s.text({ey, fy},
                    inkcell::text::truncate(rep.name + "  " + rep.desc, p.right() - ey - 1),
                    theme::italic_dim());
@@ -904,15 +949,24 @@ class ToolScene final : public BaseScene {
             return;
         }
 
-        s.text({p.x + 2, fy},
-               inkcell::text::truncate((rep.required ? "* " : "") + rep.name + "  " + rep.desc,
-                                       p.w - 3),
-               theme::italic_dim());
-        int py = p.y + p.h - 1;
-        std::string preview = viewedRunParamsJson();
-        if (!preview.empty() && preview != "{}")
-            s.text({p.x + 2, py},
-                   inkcell::text::truncate("params  " + preview, p.w - 2), theme::footer_dim());
+        {
+            int by = p.y + 1 + listArea + (bottomRows > 0 ? 1 : 0);
+            bool firstDesc = true;
+            for (const auto& dl : descLines) {
+                if (by >= p.bottom()) break;
+                std::string line = dl;
+                if (firstDesc) {
+                    const auto& fr = fields[static_cast<size_t>(repIdx)];
+                    line = (fr.required ? "* " : "") + fr.name + "  " + dl;
+                    firstDesc = false;
+                }
+                s.text({p.x + 2, by++}, inkcell::text::truncate(line, p.w - 3), theme::italic_dim());
+            }
+            for (const auto& pl : paramLines) {
+                if (by >= p.bottom()) break;
+                s.text({p.x + 2, by++}, inkcell::text::truncate(pl, p.w - 3), theme::footer_dim());
+            }
+        }
     }
 
     void drawOutputPane(inkcell::Surface& s, inkcell::Rect p) const {
