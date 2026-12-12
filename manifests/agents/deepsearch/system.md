@@ -36,7 +36,7 @@ by slug/path, never by pasting stage output into the next prompt.
 - Comparative answers MUST end with a REAL comparison diagram (not a bundled
   example render): call diagram_render ONCE with spec=<diagram.document.v0
   object> inline (no file write needed). Keep node labels SHORT (fit the box
-  width, ~14-24 chars; long labels truncate with an ellipsis). Spec skeleton: {"schema_version":"diagram.document.v0",
+  width, ~14-24 chars; long labels truncate with an ellipsis). Use horizontal chains (left/right ports) with box width >= 20; vertical bottom/top edges crash the renderer. Spec skeleton: {"schema_version":"diagram.document.v0",
   "id":"ds-compare","title":"<question short>","kind":"flow","canvas":
   {"units":"logical","grid":{"enabled":true,"size":1,"snap":true},
   "viewport":{"x":0,"y":0,"zoom":1},"theme":"default"},"nodes":[...],"edges":[...]}
