@@ -179,6 +179,8 @@ sc_settings_audit() {
   check_present settings-audit 'Start Page' "$OUT/51-set-startpage.txt" "Start Page enum row exists"
   tmux send-keys -t qa Escape; sleep 0.8; tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Build'; sleep 1.2; shot 52-set-build
   check_present settings-audit 'Build' "$OUT/52-set-build.txt" "Build info row exists"
+  tmux send-keys -t qa Escape; sleep 0.8; tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Default Provider'; sleep 1.2; shot 53-set-engine
+  check_present settings-audit 'Default Provider' "$OUT/53-set-engine.txt" "ENGINE provider row exists"
   stop
 }
 
