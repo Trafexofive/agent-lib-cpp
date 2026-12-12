@@ -50,6 +50,41 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
         return true;
     }
 
+    // ── Sessions rename edit mode (N) ────────────────────────────
+    if (!dash.renameSessionId.empty()) {
+        if (event.code == KeyCode::Escape) {
+            dash.renameSessionId.clear();
+            dash.renameBuffer.clear();
+            return true;
+        }
+        if (event.code == KeyCode::Enter) {
+            session::SessionManager sm;
+            std::string id = dash.renameSessionId;
+            bool ok = sm.rename(id, dash.renameBuffer);
+            dash.renameSessionId.clear();
+            dash.renameBuffer.clear();
+            if (ok) {
+                dash.pendingSessionCursorId = id;
+                dash.refreshSessions();
+                dash.flashNotice("session renamed");
+            } else {
+                dash.flashNotice("rename failed");
+            }
+            return true;
+        }
+        if (event.code == KeyCode::Backspace) {
+            auto& rb = dash.renameBuffer;
+            while (!rb.empty() &&
+                   (static_cast<unsigned char>(rb.back()) & 0xC0) == 0x80)
+                rb.pop_back();
+            if (!rb.empty()) rb.pop_back();
+            return true;
+        }
+        if (event.code == KeyCode::Character && !event.ctrl() && !event.alt())
+            if (dash.renameBuffer.size() < 80) dash.renameBuffer.push_back(event.ch);
+        return true;
+    }
+
     // ── Search mode ──────────────────────────────────────────────
     if (dash.searchMode) {
         if (event.code == KeyCode::Escape) {
@@ -472,12 +507,23 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                 if (dash.section == model::DashboardSection::Settings) dash.settingsFocus = model::settingsFirstFocus();
                 persistUiPrefs(*model_);
                 return true;
-            case 'n':
             case 'N':
+                // Sessions: rename selected session (TUI naming).
+                if (dash.section == model::DashboardSection::Sessions) {
+                    if (const auto* sel = dash.selectedSession()) {
+                        dash.renameSessionId = sel->id;
+                        dash.renameBuffer = sel->title;
+                    }
+                    return true;
+                }
+                if (dash.section == model::DashboardSection::Home) createSession();
+                return true;
+            case 'n':
                 if (dash.section == model::DashboardSection::Sessions ||
                     dash.section == model::DashboardSection::Home)
                     createSession();
                 return true;
+
             case 'd':
             case 'D':
                 if (dash.section == model::DashboardSection::Sessions) deleteSelectedSession();

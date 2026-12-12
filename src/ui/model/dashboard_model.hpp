@@ -193,6 +193,8 @@ struct DashboardState {
     // appears only once a turn has content. Without this the operator presses n,
     // lands on an empty chat, and the Sessions page shows nothing at all.
     std::string armedSessionId;
+    std::string renameSessionId;  // non-empty = rename edit active
+    std::string renameBuffer;
     std::string armedAgent;
     std::string armedModel;
 

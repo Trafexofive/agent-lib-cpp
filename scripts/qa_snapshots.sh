@@ -86,7 +86,7 @@ sc_nested() {
   sid=$(ls -t .cortex/state/*.json 2>/dev/null | grep -v subagent | head -1 | xargs -r basename | sed 's/\.json$//')
   if [ -z "$sid" ]; then note "skip  nested (no root session found)"; return; fi
   tmux kill-session -t qa 2>/dev/null
-  tmux new-session -d -s qa -x 140 -y 40 -c "$ROOT" "$BIN --session $sid --name qa-nested"
+  tmux new-session -d -s qa -x 140 -y 40 -c "$ROOT" "$BIN --session $sid"
   sleep 7; keys 1 Escape; tmux send-keys -t qa g; sleep 0.3; tmux send-keys -t qa g; sleep 0.8
   keys 1 j; keys 0 j; tmux send-keys -t qa Enter; sleep 2; shot 20-nested
   check nested '<action|<harness|</you_must>' "$OUT/20-nested.txt" "no raw protocol XML in drilled view"
@@ -141,7 +141,7 @@ sc_chatpowers() {
   [ -f "$dsfile" ] && cp "$dsfile" "$OUT/deepsearch-session-backup.json"
   tmux kill-session -t qa 2>/dev/null
   mkdir -p "$OUT/xdg"
-  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg $BIN --session agent-lib-cpp-1796927543443 --name qa-powers"
+  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg $BIN --session agent-lib-cpp-1796927543443"
   sleep 9
   tmux send-keys -t qa Escape; sleep 1
   tmux send-keys -t qa Space; sleep 1

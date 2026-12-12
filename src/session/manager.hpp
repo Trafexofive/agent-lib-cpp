@@ -72,6 +72,8 @@ class SessionManager {
     // pretty=false → compact JSON (faster long-session commits).
     void save(const Session& s, bool pretty = false) const;
     void remove(const std::string& id) const;
+    // Operator rename: sets metadata.name in the session file (atomic).
+    bool rename(const std::string& id, const std::string& name) const;
     bool exists(const std::string& id) const;
 
     struct SessionInfo {

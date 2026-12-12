@@ -204,6 +204,34 @@ void SessionManager::remove(const std::string& id) const {
     std::filesystem::remove(sessionPath(id));
 }
 
+bool SessionManager::rename(const std::string& id, const std::string& name) const {
+    std::lock_guard<std::recursive_mutex> lock(ioMutex());
+    std::string path = sessionPath(id);
+    std::ifstream in(path);
+    if (!in) return false;
+    Json::Value root;
+    std::string errs;
+    if (!Json::parseFromStream(Json::CharReaderBuilder(), in, &root, &errs) ||
+        !root.isObject())
+        return false;
+    if (!root["metadata"].isObject()) root["metadata"] = Json::Value(Json::objectValue);
+    if (name.empty()) root["metadata"].removeMember("name");
+    else root["metadata"]["name"] = name;
+    std::string tmp = path + ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::trunc);
+        if (!out) return false;
+        Json::StreamWriterBuilder wb;
+        wb["indentation"] = "  ";
+        out << Json::writeString(wb, root);
+        out.flush();
+        if (!out) return false;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    return !ec;
+}
+
 bool SessionManager::exists(const std::string& id) const {
     std::lock_guard<std::recursive_mutex> lock(ioMutex());
     if (std::filesystem::exists(sessionPath(id)))

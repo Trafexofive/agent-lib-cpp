@@ -294,10 +294,10 @@ static void persistSessionMetadata(const std::string& sessionId, const CliConfig
         session.metadata["system_prompt_path"] = acfg.systemPromptPath;
     if (!acfg.personaPath.empty())
         session.metadata["persona_path"] = acfg.personaPath;
+    // --name labels NEW sessions and renames when explicitly passed;
+    // omitting it PRESERVES any existing name (resume must not erase).
     if (!cli.sessionName.empty())
         session.metadata["name"] = cli.sessionName;
-    else if (session.metadata.count("name"))
-        session.metadata.erase("name");
     session.updated = session::SessionManager::iso8601();
     sm.save(session);
 }

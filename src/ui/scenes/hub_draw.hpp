@@ -566,6 +566,20 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
             if (sel->isSubagent()) field("parent", suffix(sel->parentId), theme::dim());
             if (sel->hasUiTimeline) field("view", "ui timeline", theme::text());
 
+            if (!dash.renameSessionId.empty() && dash.renameSessionId == sel->id &&
+                dy < dy0 + dh - 3) {
+                surface.text({dx, dy}, "rename>", theme::kindAccent("session", true));
+                surface.text({dx + 8, dy},
+                             inkcell::text::truncate(dash.renameBuffer + "▊",
+                                                     std::max(0, dw - 8)),
+                             theme::bright());
+                ++dy;
+                if (dy < dy0 + dh - 3) {
+                    surface.text({dx, dy}, "↵ commit · Esc cancel", theme::dim());
+                    ++dy;
+                }
+            }
+
             if (dy < dy0 + dh - 4) {
                 ++dy;
                 surface.text({dx, dy++}, armedRow ? "ARMED" : (active ? "OPEN" : "ACTIONS"),
@@ -599,7 +613,7 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
     // ── Key hints ─────────────────────────────────────────────────────────
     if (footerRow >= frame.y) {
         const char* hints = (tier == Tier::Narrow)
-            ? "j/k  \u21b5 resume  n new  / filter"
+            ? "j/k  \u21b5 resume  n new  N rename  / filter"
             : "j/k move  \u00b7  \u21b5 resume  \u00b7  n new  \u00b7  f fork  \u00b7  d delete  \u00b7  u subs  \u00b7  / filter";
         surface.text({frame.x, footerRow},
                      inkcell::text::truncate(hints, frame.w), theme::italic_dim());
