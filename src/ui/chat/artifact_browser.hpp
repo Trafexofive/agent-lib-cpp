@@ -166,15 +166,22 @@ inline void drawArtifactBrowser(inkcell::Surface& s, inkcell::Rect frame,
     }
     if (y >= frame.bottom()) return;
     ++y;
-    const int avail = frame.bottom() - y;
-    int shown = 0;
-    for (const auto& wl : wrapWordsLossless(b.previewText, iw)) {
-        if (shown < b.previewScroll) { ++shown; continue; }
-        if (y >= frame.bottom()) break;
-        s.text({ix, y++}, wl, theme::text());
-        ++shown;
+    // Plain line-split preview (no rewrap): long lines truncate at the
+    // right edge; previewScroll counts source lines.
+    {
+        int lineIdx = 0;
+        size_t pos = 0;
+        const std::string& text = b.previewText;
+        while (pos <= text.size() && y < frame.bottom()) {
+            const size_t nl = text.find('\n', pos);
+            const std::string line = text.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+            if (lineIdx >= b.previewScroll)
+                s.text({ix, y++}, inkcell::text::truncate(line, iw), theme::text());
+            ++lineIdx;
+            if (nl == std::string::npos) break;
+            pos = nl + 1;
+        }
     }
-    (void)avail;
 }
 
 }  // namespace cortex::mk3::ui::chat
