@@ -249,8 +249,13 @@ class Canvas:
         self.put(x, y + h - 1, b["bl"], pen, force=True)
         self.put(x + w - 1, y + h - 1, b["br"], pen, force=True)
         if label:
-            label_text = fit_text(label, max(0, w - 6), "..." if self.ascii_mode else "…")
+            lines = label.split("\n")
+            label_text = fit_text(lines[0], max(0, w - 6), "..." if self.ascii_mode else "…")
             self.text(x + 2, y, f" {label_text} ", replace(pen, bold=True), max_width=max(0, w - 4))
+            for li, extra in enumerate(lines[1:], start=1):
+                if y + li >= y + h - 1:
+                    break
+                self.text(x + 2, y + li, fit_text(extra, max(0, w - 4), "..." if self.ascii_mode else "…"), replace(pen, bold=True), max_width=max(0, w - 4))
 
     def diamond(self, cx: int, cy: int, w: int, h: int, label: str, pen: Pen) -> None:
         # Draw a sparse diamond directly instead of via diagonal polylines.
@@ -478,6 +483,9 @@ class Renderer:
     def _draw_nodes(self) -> None:
         for node in self.doc.get("nodes", []):
             rect = self._node_rect(node)
+            _lbl_lines = str(node.get("label", "")).count("\n") + 1
+            if _lbl_lines + 2 > rect.h:
+                rect = Rect(rect.x, rect.y, rect.w, _lbl_lines + 2)
             x, y, w, h = self._screen_rect(rect)
             label = node.get("label", node["id"])
             style = node.get("style") or {}
@@ -502,6 +510,10 @@ class Renderer:
     def _draw_edges(self) -> None:
         labels: list[tuple[int, int, str, Pen]] = []
         for edge in self.doc.get("edges", []):
+            # Flexibility: accept {from,to} shorthand alongside canonical
+            # {source:{node,port}, target:{node,port}} endpoint objects.
+            if "source" not in edge and "from" in edge:
+                edge = {**edge, "source": {"node": edge["from"]}, "target": {"node": edge.get("to", "")}}
             src = self._endpoint(edge["source"], source=True)
             dst = self._endpoint(edge["target"], source=False)
             if src is None or dst is None:
