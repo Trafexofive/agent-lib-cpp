@@ -52,7 +52,26 @@ start() { # session-name extra-args...
   tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg CORTEX_BOOT=hub CORTEX_FRAME_LOG=${CORTEX_FRAME_LOG:-} CORTEX_FRAME_LOG_MS=${CORTEX_FRAME_LOG_MS:-4} $BIN --name qa-$1 ${2:-}"
   sleep 7
 }
-stop() { tmux kill-session -t qa 2>/dev/null; }
+stop() {
+  tmux kill-session -t qa 2>/dev/null
+  # Reap 0-record qa-* shells minted by --name launches (list stays clean;
+  # sessions with real turns are kept).
+  python3 - "$ROOT" <<'PYEOF'
+import json, pathlib, sys
+for root in (pathlib.Path(sys.argv[1]) / '.cortex' / 'sessions',
+             pathlib.Path.home() / '.cortex' / 'sessions'):
+    if not root.exists():
+        continue
+    for f in root.glob('*.json'):
+        try:
+            d = json.load(open(f))
+        except Exception:
+            continue
+        name = (d.get('metadata') or {}).get('name', '')
+        if name.startswith('qa-') and not (d.get('records') or []):
+            f.unlink(missing_ok=True)
+PYEOF
+}
 keys() { sleep "${1:-1}"; shift; for k in "$@"; do tmux send-keys -t qa "$k"; sleep 0.35; done; sleep 1.2; }
 
 sc_hub_tour() {
