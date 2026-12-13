@@ -118,6 +118,10 @@ struct DashboardState {
     // Relics live-health cache (2s TTL; 'p' on Relics page forces re-probe).
     std::map<std::string, bool> relicHealth;
     int64_t relicHealthAtMs = 0;
+    // Async health refresh (isHealthy may shell out to curl — never in draw).
+    std::atomic<bool> relicHealthBusy{false};
+    std::atomic<bool> relicHealthReady{false};
+    std::map<std::string, bool> pendingRelicHealth;
 
     std::vector<session::SessionManager::SessionInfo> sessions;
     std::vector<catalog::ManifestEntry> manifests;

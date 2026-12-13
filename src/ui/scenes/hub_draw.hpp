@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <string>
 #include <unistd.h>
+#include <thread>
 #include <vector>
 
 #include "src/ui/components/workflow_stage.hpp"
@@ -623,12 +624,23 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
                      inkcell::text::truncate(hints, frame.w), theme::italic_dim());
     }
 }
-// Live relic health, cached 2s (probing isRelicHealthy() may shell out).
+// Live relic health, cached 2s. Refresh runs on a worker thread:
+// isHealthy() shells out to curl per relic — never block draw on it.
 inline void refreshRelicHealthIfStale(model::DashboardState& dash) {
     const int64_t now = model::DashboardState::nowMs();
+    if (dash.relicHealthReady.exchange(false, std::memory_order_acquire)) {
+        dash.relicHealth = std::move(dash.pendingRelicHealth);
+        dash.relicHealthAtMs = now;
+    }
+    if (dash.relicHealthBusy.load(std::memory_order_acquire)) return;
     if (dash.relicHealthAtMs > 0 && now - dash.relicHealthAtMs < 2000) return;
-    dash.relicHealth = relics::Reliquary::instance().healthCheckAll();
-    dash.relicHealthAtMs = now;
+    dash.relicHealthBusy.store(true, std::memory_order_release);
+    std::thread([&dash]() {
+        dash.pendingRelicHealth =
+            relics::Reliquary::instance().healthCheckAll();
+        dash.relicHealthReady.store(true, std::memory_order_release);
+        dash.relicHealthBusy.store(false, std::memory_order_release);
+    }).detach();
 }
 
 inline void MainScene::paintManifestDetail(inkcell::Surface& s, inkcell::Rect inner, float alpha,
