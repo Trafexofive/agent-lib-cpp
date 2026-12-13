@@ -170,6 +170,7 @@ inline int runInkcellRepl(const InkcellAppConfig &cfg, Agent &agent,
                             (cfg.manifestPath.empty() &&
                              cfg.initialPrompt.empty() && cfg.sessionId.empty());
     auto app = makeInkcellApp(cfg, bridge, model, startAtDashboard);
+    if (!startAtDashboard) model->focusComposer();  // boot in composer, not timeline
     model->engineRef = &app.engine();
     // Fullscreen child TUI (art) — suspend/resume alt-screen + force full frame.
     model->suspendTui = [&app]() { app.engine().suspend_for_child(); };
