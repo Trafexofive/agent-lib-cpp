@@ -581,7 +581,14 @@ struct DashboardState {
         return lower(hay).find(lower(needle)) != std::string::npos;
     }
 
+    // Unfiltered counts cache for chip strip (draw stays discovery-free).
+    std::map<std::string, int> kindCountsCache;
+    int allManifestsTotal = 0;
+
     void applyManifestFilters(std::vector<catalog::ManifestEntry> all) {
+        kindCountsCache.clear();
+        allManifestsTotal = static_cast<int>(all.size());
+        for (const auto& m : all) kindCountsCache[m.kind]++;
         manifests.clear();
         for (auto& m : all) {
             if (!manifestFilter.empty() && m.kind != manifestFilter) continue;

@@ -855,18 +855,17 @@ inline void MainScene::drawManifests(inkcell::Surface& surface, inkcell::Rect fr
     int y = frame.y + 2;  // sectionHead is 2 rows; no dead gap
 
     // Operable kind chips with indices: [1 agent 12] ...
-    std::map<std::string, int> kindCounts;
-    // Count from unfiltered would need cache; approximate from current view + labels
-    auto allForCount = catalog::discoverManifestsCached(dash.manifestDir);
-    for (const auto& m : allForCount) kindCounts[m.kind]++;
+    // Counts from refresh-time cache (draw path stays discovery-free).
+    const std::map<std::string, int>& kindCounts = dash.kindCountsCache;
+    const int allForCountSize = dash.allManifestsTotal;
 
     std::vector<components::Chip> kindChips;
-    kindChips.push_back({"0", "0:all", static_cast<int>(allForCount.size()),
+    kindChips.push_back({"0", "0:all", allForCountSize,
                          dash.manifestFilter.empty()});
     const auto& facets = model::DashboardState::kindFacets();
     for (size_t i = 1; i < facets.size() && i <= 9; ++i) {
         const std::string& k = facets[i];
-        int c = kindCounts.count(k) ? kindCounts[k] : 0;
+        int c = kindCounts.count(k) ? kindCounts.at(k) : 0;
         kindChips.push_back({std::to_string(i), std::to_string(i) + ":" + k, c,
                              dash.manifestFilter == k});
     }
@@ -1140,13 +1139,14 @@ inline void MainScene::drawRelics(inkcell::Surface& surface, inkcell::Rect frame
 // Dedicated Workflows hub page — list + live canvas stage (not jammed into cards).
 inline void MainScene::drawWorkflows(inkcell::Surface& surface, inkcell::Rect frame) const {
     auto& dash = model_->dashboard;
-    auto all = catalog::discoverManifestsCached(dash.manifestDir);
     std::vector<const catalog::ManifestEntry*> wfs;
-    for (const auto& m : all)
+    for (const auto& m : dash.manifests)
         if (m.kind == "workflow") wfs.push_back(&m);
-    if (wfs.empty())
-        for (const auto& m : dash.manifests)
+    if (wfs.empty()) {
+        auto all = catalog::discoverManifestsCached(dash.manifestDir);
+        for (const auto& m : all)
             if (m.kind == "workflow") wfs.push_back(&m);
+    }
 
     auto live = model_->workflowRun.snapshot();
     bool anyLive = live.live;
