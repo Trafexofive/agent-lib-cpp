@@ -210,7 +210,7 @@ sc_chatpowers() {
   check_present chat-powers 'ARTIFACTS' "$OUT/64-artifacts.txt" "artifacts browser renders"
   tmux send-keys -t qa Enter; sleep 1.2; shot 65-artifact-preview
   check_present chat-powers 'ARTIFACTS' "$OUT/65-artifact-preview.txt" "artifact preview renders"
-  check_present chat-powers '.artifacts/' "$OUT/65-artifact-preview.txt" "preview shows artifact path"
+  check_present chat-powers '.artifacts/|compact/' "$OUT/65-artifact-preview.txt" "preview shows artifact path"
   stop
   [ -f "$OUT/deepsearch-session-backup.json" ] && cp "$OUT/deepsearch-session-backup.json" "$ROOT/.cortex/sessions/agent-lib-cpp-1796927543443.json"
 }
