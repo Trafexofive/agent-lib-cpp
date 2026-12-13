@@ -103,8 +103,8 @@ Design/decisions: `docs/COMPACTION_PLAN.md`.
 - [x] **Pi harness Phases 1–10**: landed in ~/.pi/agent (OVERHAUL_PLAN.md
       synced; residuals: ask-cards native-select layout limits by pi design).
 - [x] **DeepSearch**: --deepsearch entry; diagram-in-answer verified live
-      (dsex7/dsex8: real inline specs rendered; mandate v5); diagram
-      renderer: from/to shorthand, vertical/horizontal, multiline labels.
+      (dsex11: mandate v6 two-column layout, overlap guardrail, clean
+      4-row render); renderer: shorthand, multiline labels, overlap errors.
 - [x] **Compaction B1/B2/B3/B4, C3, D, F**: complete (plan steps 11-15).
 - [ ] **Coder on sql-master**: real improvement pass via coder agent on
       inkcell/examples/sql-master (diagnostics done previously; edits pending).
