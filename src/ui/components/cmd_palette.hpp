@@ -9,6 +9,8 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <filesystem>
+#include <fstream>
 #include <vector>
 
 #include "inkcell/surface.hpp"
@@ -61,6 +63,71 @@ struct CmdPalette {
     int index = 0;
     std::vector<CmdItem> all;
     std::vector<CmdItem> filtered;
+    // Query history (persisted, cap 50): Up at top / Down at bottom recalls.
+    std::vector<std::string> history;
+    int histIdx = -1;
+    std::string histDraft;
+
+    static std::string historyPath() {
+        if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && xdg[0])
+            return std::string(xdg) + "/cortex-mk3/palette-history";
+        if (const char* home = std::getenv("HOME"); home && home[0])
+            return std::string(home) + "/.config/cortex-mk3/palette-history";
+        return "/tmp/cortex-mk3-palette-history";
+    }
+
+    void loadHistory() {
+        if (!history.empty()) return;
+        std::ifstream f(historyPath());
+        std::string line;
+        while (std::getline(f, line)) {
+            if (!line.empty()) history.push_back(line);
+        }
+    }
+
+    void pushHistory(const std::string& q) {
+        if (q.empty()) return;
+        if (!history.empty() && history.back() == q) return;
+        history.push_back(q);
+        while (history.size() > 50) history.erase(history.begin());
+        std::string path = historyPath();
+        std::error_code ec;
+        std::filesystem::create_directories(
+            std::filesystem::path(path).parent_path(), ec);
+        std::ofstream f(path, std::ios::trunc);
+        for (auto& h : history) f << h << "\n";
+    }
+
+    bool historyPrev() {
+        loadHistory();
+        if (history.empty()) return false;
+        if (histIdx < 0) {
+            histDraft = query;
+            histIdx = static_cast<int>(history.size()) - 1;
+        } else if (histIdx > 0) {
+            --histIdx;
+        } else {
+            return false;
+        }
+        query = history[static_cast<size_t>(histIdx)];
+        index = 0;
+        refilter();
+        return true;
+    }
+
+    bool historyNext() {
+        if (histIdx < 0) return false;
+        if (histIdx + 1 < static_cast<int>(history.size())) {
+            ++histIdx;
+            query = history[static_cast<size_t>(histIdx)];
+        } else {
+            histIdx = -1;
+            query = histDraft;
+        }
+        index = 0;
+        refilter();
+        return true;
+    }
 
     // Leader (space×2) detector
     int64_t lastSpaceMs = 0;
@@ -104,6 +171,8 @@ struct CmdPalette {
 
     void show(std::vector<CmdItem> items) {
         all = std::move(items);
+        loadHistory();
+        histIdx = -1;
         query.clear();
         index = 0;
         refilter();
@@ -176,6 +245,7 @@ struct CmdPalette {
     }
 
     void onQueryChar(char ch) {
+        histIdx = -1;
         if (ch >= 32) {
             query.push_back(ch);
             refilter();
@@ -184,6 +254,7 @@ struct CmdPalette {
     }
 
     void onBackspace() {
+        histIdx = -1;
         if (!query.empty()) {
             query.pop_back();
             refilter();
@@ -407,7 +478,13 @@ inline bool drawCmdPalette(inkcell::Surface& s, inkcell::Rect page, CmdPalette& 
     }
 
     if (pal.filtered.empty()) {
-        s.text({box.x + 3, listTop}, "no matches", theme::amber().with_bg(panel.bg));
+        if (pal.query.size() > 1 && pal.query[0] == '!') {
+            s.text({box.x + 3, listTop},
+                   inkcell::text::truncate("⏎ run shell: " + pal.query.substr(1), box.w - 6),
+                   theme::cyan().with_bg(panel.bg));
+        } else {
+            s.text({box.x + 3, listTop}, "no matches", theme::amber().with_bg(panel.bg));
+        }
     } else if (const auto* sel = pal.selected()) {
         // Detail strip — one line of context for selection (no key dump)
         s.text({box.x + 2, box.bottom() - 1},
@@ -434,22 +511,28 @@ inline bool handleCmdPaletteKey(CmdPalette& pal, const inkcell::KeyEvent& event,
     }
     if (event.code == KeyCode::ArrowUp ||
         (event.code == KeyCode::Character && !event.ctrl() && (event.ch == 'k' || event.ch == 'K'))) {
+        if (pal.index == 0 && pal.historyPrev()) return true;
         pal.move(-1);
         return true;
     }
     if (event.code == KeyCode::ArrowDown ||
         (event.code == KeyCode::Character && !event.ctrl() && (event.ch == 'j' || event.ch == 'J'))) {
+        if ((pal.filtered.empty() || pal.index >= static_cast<int>(pal.filtered.size()) - 1) &&
+            pal.historyNext())
+            return true;
         pal.move(1);
         return true;
     }
     if (event.code == KeyCode::Enter) {
         // Shell escape: query "!cmd" runs exec directly (no palette match).
         if (pal.query.size() > 1 && pal.query[0] == '!') {
+            pal.pushHistory(pal.query);
             if (outId) *outId = "shell:" + pal.query.substr(1);
             pal.requestClose();
             return true;
         }
         if (const auto* it = pal.selected()) {
+            pal.pushHistory(pal.query);
             if (outId) *outId = it->id;
             pal.requestClose();
         }
