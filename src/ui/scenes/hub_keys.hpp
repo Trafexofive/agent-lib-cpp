@@ -11,6 +11,12 @@ namespace cortex::mk3::ui::scenes {
 
 inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
     using inkcell::KeyCode;
+    if (const char* kl = std::getenv("CORTEX_KEYLOG")) {
+        if (FILE* f = std::fopen(kl, "a")) {
+            std::fprintf(f, "MAIN key code=%d ch=%d\n", (int)event.code, (int)event.ch);
+            std::fclose(f);
+        }
+    }
     auto& dash = model_->dashboard;
 
     // Settings is a widget-owned surface. Dispatch here, before the global

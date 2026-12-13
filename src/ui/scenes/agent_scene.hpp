@@ -91,6 +91,15 @@ class AgentScene final : public BaseScene {
     // ------------------------------------------------------------------
     bool on_key(const inkcell::KeyEvent& event) override {
         using inkcell::KeyCode;
+        if (const char* kl = std::getenv("CORTEX_KEYLOG")) {
+            if (FILE* f = std::fopen(kl, "a")) {
+                std::fprintf(f, "key code=%d ch=%d ctrl=%d shift=%d compFocus=%d tlFocus=%d\n",
+                             (int)event.code, (int)event.ch, (int)event.ctrl(),
+                             (int)event.shift(), (int)model_->composer.focused,
+                             (int)model_->timelineFocus);
+                std::fclose(f);
+            }
+        }
 
         if (model_->askActive) return handleAskKey(event);
 
@@ -836,6 +845,13 @@ class AgentScene final : public BaseScene {
             if (event.code == KeyCode::Character && event.ch == 'd') {
                 model_->transcriptView.scroll_by(std::max(1, model_->transcriptView.viewport_h / 2));
                 return true;
+            }
+            // Typing while in timeline focus: jump to composer and let the
+            // engine deliver THIS key to the TextArea (return false) instead
+            // of eating the first characters typed after boot/refocus.
+            if (event.code == KeyCode::Character && !event.ctrl() && !event.alt()) {
+                model_->focusComposer();
+                return false;
             }
             return false;
         }

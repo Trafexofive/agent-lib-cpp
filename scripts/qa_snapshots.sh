@@ -49,7 +49,7 @@ frag_check() { # scenario file — stray fragment lines: only spaces + go/er/pp 
 start() { # session-name extra-args...
   tmux kill-session -t qa 2>/dev/null
   mkdir -p "$OUT/xdg"
-  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg CORTEX_FRAME_LOG=${CORTEX_FRAME_LOG:-} CORTEX_FRAME_LOG_MS=${CORTEX_FRAME_LOG_MS:-4} $BIN --name qa-$1 ${2:-}"
+  tmux new-session -d -s qa -x 200 -y 45 -c "$ROOT" "XDG_CONFIG_HOME=$OUT/xdg CORTEX_BOOT=hub CORTEX_FRAME_LOG=${CORTEX_FRAME_LOG:-} CORTEX_FRAME_LOG_MS=${CORTEX_FRAME_LOG_MS:-4} $BIN --name qa-$1 ${2:-}"
   sleep 7
 }
 stop() { tmux kill-session -t qa 2>/dev/null; }

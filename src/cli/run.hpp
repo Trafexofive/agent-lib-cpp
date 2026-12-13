@@ -278,7 +278,10 @@ static int cmdRun(CliConfig& cli) {
                       << "': " << err << "\n";
     }
 
-    const bool bareLaunchIntent = cli.manifestPath.empty() && cli.prompt.empty();
+    // Bare-launch dashboard boot is opt-in via CORTEX_BOOT=hub (QA harness);
+    // default named launches boot straight into the agent chat.
+    const bool bareLaunchIntent = cli.manifestPath.empty() && cli.prompt.empty() &&
+                                  [] { const char* e = std::getenv("CORTEX_BOOT"); return e && std::string(e) == "hub"; }();
     // Bare launch: resolve the CONFIGURED default agent manifest
     // (settings session.default_agent, env override) before builtin
     // fallback. Builtin remains the final fallback when unresolvable.
