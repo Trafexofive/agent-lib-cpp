@@ -31,7 +31,7 @@ path = pathlib.Path(sys.argv[1])
 path.parent.mkdir(parents=True, exist_ok=True)
 pad = ("lorem ipsum dolor sit amet consectetur adipiscing elit " * 40).strip()
 records = [
-    {"role": "user", "content": "Our project codename is VelvetAnvil-7734. Please note it."},
+    {"role": "user", "content": "Please check the release notes file and note our project codename."},
     {"role": "agent", "content": '<result id="plant1" name="fs_read" tool="fs_read">PROJECT-CODENAME VelvetAnvil-7734 confirmed in the release notes file.</result>'},
 ]
 for i in range(60):
@@ -66,19 +66,26 @@ tmux new-session -d -s "$SESS" -x 200 -y 45 -c "$ROOT" \
 sleep 10
 tmux send-keys -t "$SESS" 'What is our project codename? If it was elided, find the retrieve line inside the <context_ledger> and call context_peek with that EXACT ctx:// address copied verbatim (do not invent addresses). Then answer with the codename.'
 tmux send-keys -t "$SESS" Enter
+peek_seen() {
+  grep -qF "\"ctx://$SID/" "$SESSDIR/$SID.json" 2>/dev/null || grep -qF "ctx://$SID/" "$SESSDIR/$SID.json" 2>/dev/null
+}
 for i in $(seq 1 36); do
   sleep 5
   tmux capture-pane -pt "$SESS" > "$LOG" 2>/dev/null || break
-  grep -qF "ctx://$SID/" "$LOG" && break
+  # Deterministic evidence only: parsed peek action in session records
+  # (pane text contaminates: prompt echoes, wrapped lines, transcript).
+  peek_seen && break
 done
 tmux capture-pane -pt "$SESS" > "$LOG" 2>/dev/null
+sleep 8  # settle: let the peek turn save records before kill
 tmux kill-session -t "$SESS" 2>/dev/null
 rc=0
 
 
 fail=0
-check() { # check <label> <pattern> <file>
-  if grep -qF -- "$2" "$3"; then echo "ok    $1"; else echo "FAIL  $1 (missing: $2)"; fail=1; fi
+check() { # check <label> <pattern> <file...>
+  local label="$1" pat="$2"; shift 2
+  if grep -qF -- "$pat" "$@"; then echo "ok    $label"; else echo "FAIL  $label (missing: $pat)"; fail=1; fi
 }
 check_id() { # check_id <label> <file-exists-path>
   if [[ -e "$2" ]]; then echo "ok    $1"; else echo "FAIL  $1 (missing: $2)"; fail=1; fi
@@ -101,12 +108,13 @@ else
   else
     echo "FAIL  archive missing ($ARCHIVE_DIR)"; fail=1
   fi
-  if grep -qF "ctx://$SID/" "$LOG"; then echo "ok    model used ledger ctx:// address"; else echo "FAIL  model never used a ctx:// ledger address"; fail=1; fi
+  if peek_seen; then echo "ok    model used ledger ctx:// address (session record)"; else echo "FAIL  model never peeked a ctx:// ledger address"; fail=1; fi
 fi
 
 # Ledger address persisted in the archive index (records.jsonl/index.jsonl).
 if [[ -n "$ARCHIVE_DIR" ]]; then check "ledger address in archive index" "ctx://$SID/" "$ARCHIVE_DIR"/*.jsonl; fi
 
 echo "--- log tail ---"; tail -5 "$LOG" | cut -c1-160
+[[ -f "$OUT/compact-dbg.log" ]] && { echo "--- compact debug:"; cat "$OUT/compact-dbg.log"; }
 if [[ $fail -eq 0 ]]; then echo "EVAL-COMPACTION PASS (artifacts: $OUT)"; exit 0
 else echo "EVAL-COMPACTION FAIL (artifacts: $OUT)"; exit 1; fi

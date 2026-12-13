@@ -541,7 +541,7 @@ struct DashboardState {
         for (const auto& s : sessions) {
             if (s.isSubagent()) continue;
             const std::filesystem::path dir =
-                std::filesystem::path(".cortex") / "compact" / s.id;
+                session::cortexDataRoot() / "compact" / s.id;
             std::string last;
             for (const char* fname : {"records.jsonl", "index.jsonl"}) {
                 std::ifstream in(dir / fname);

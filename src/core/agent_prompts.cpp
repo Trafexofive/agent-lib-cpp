@@ -670,7 +670,7 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
             const std::string fileName =
                 "t" + std::to_string(userTurns) + ext;
             const std::string dir =
-                (std::filesystem::path(".cortex") / "compact" / sessionId).string();
+                (session::cortexDataRoot() / "compact" / sessionId).string();
             const std::string idxLine = recordJson(fileName);
             const bool bodyOk = !cr.archiveBody.empty();
             if (!bodyOk ||
@@ -770,7 +770,7 @@ bool Agent::applyCtxEconomyInPlace(int iteration, bool force,
         // D1.1: archive-off runs still leave a structured record.
         if (!archiveWritten && !sessionId.empty()) {
             std::error_code recEc;
-            const auto recDir = std::filesystem::path(".cortex") / "compact" / sessionId;
+            const auto recDir = session::cortexDataRoot() / "compact" / sessionId;
             std::filesystem::create_directories(recDir, recEc);
             if (!recEc) {
                 std::ofstream rec(recDir / "records.jsonl", std::ios::binary | std::ios::app);
