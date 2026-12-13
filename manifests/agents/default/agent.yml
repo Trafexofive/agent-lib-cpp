@@ -49,6 +49,7 @@ import:
     - ../deepsearch/tools/web_search/tool.yml
     - ../deepsearch/tools/web_fetch/tool.yml
     - ../../../playground/diagram-junky/manifests/tools/diagram-render/tool.yml
+    - ./tools/term/tool.yml
   agents: ["./agents/scout/agent.yml", "./agents/worker/agent.yml"]
   feeds:
     - working_directory
