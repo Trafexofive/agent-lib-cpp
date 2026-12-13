@@ -43,10 +43,9 @@ Design/decisions: `docs/COMPACTION_PLAN.md`.
 - [ ] Sessions page: shipped the redesign (ordering, columns, armed rows, hints);
       still wants an eye pass while live.
 - [ ] Manifests page: same treatment as Sessions — not done.
-- [x] Drop cost: MEASURED 2026-12-12 — steady-state section draws <3ms
-      (ScopedProbe, CORTEX_PROBE_US gate); remaining spikes are first-entry
-      only (manifests ~16ms cold discovery/shader, relics ~15ms) and
-      transition frames drawing two pages. No steady-state hotspot remains.
+- [x] Drop cost: MEASURED 2026-12-13 — all sections avg 0-2ms draw, max
+      <=8ms (tour frame log); first-entry spikes eliminated (discovery-free
+      draw + seeded cache + async relic health). Was 12-19ms avg.
 - [x] Chat context powers: pop/undo, multi-select, pipe-to-composer, /ask staging (cf73bea; QA chatpowers).
 - [x] Artifacts frontend/UX: Ctrl-A browser overlay + preview (b5b0bc6); pi-side diff/export tools.
 - [x] Alt views: Ctrl-O stream/compact/alt inspector (615cebf); Ctrl-G infinite 2D context canvas (f946656).
@@ -108,8 +107,7 @@ Design/decisions: `docs/COMPACTION_PLAN.md`.
 - [x] **Compaction B1/B2/B3/B4, C3, D, F**: complete (plan steps 11-15).
 - [ ] **Coder on sql-master**: real improvement pass via coder agent on
       inkcell/examples/sql-master (diagnostics done previously; edits pending).
-- [ ] **Draw first-entry spikes**: manifests/relics first-entry ~15ms
-      (steady-state <3ms). Warm discovery/shader at boot idle if it bites.
+- [x] **Draw first-entry spikes**: eliminated (see §2 measurement).
 - [ ] **Terminal management / spawn TUIs from within** (deferred by operator
       2026-12-12): shared terminal surface where LLM and operator can run
       interactive TUIs in the same terminal. Decide before building (builds
