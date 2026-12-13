@@ -504,6 +504,44 @@ struct DashboardState {
             }
             sessions = std::move(hit);
         }
+        // Group: roots (recency), sub-agent sessions nested directly under
+        // their parent, orphans trail. The VECTOR order becomes display
+        // order so sessionIndex (flat) and the painted order agree —
+        // previously j/k traversed flat order while draw painted grouped
+        // order, making selection jump/loop across sub-agent groups.
+        {
+            std::vector<session::SessionManager::SessionInfo> grouped;
+            grouped.reserve(sessions.size());
+            std::vector<char> placed(sessions.size(), 0);
+            std::vector<size_t> roots;
+            for (size_t i = 0; i < sessions.size(); ++i)
+                if (!sessions[i].isSubagent()) roots.push_back(i);
+            auto byUpdated = [&](size_t a, size_t b) {
+                return sessions[a].updated > sessions[b].updated;
+            };
+            std::stable_sort(roots.begin(), roots.end(), byUpdated);
+            for (size_t ri : roots) {
+                const std::string pid = sessions[ri].id;  // before move!
+                grouped.push_back(std::move(sessions[ri]));
+                placed[ri] = 1;
+                std::vector<size_t> kids;
+                for (size_t i = 0; i < sessions.size(); ++i)
+                    if (sessions[i].isSubagent() && sessions[i].parentId == pid)
+                        kids.push_back(i);
+                std::stable_sort(kids.begin(), kids.end(), byUpdated);
+                for (size_t ki : kids) {
+                    grouped.push_back(std::move(sessions[ki]));
+                    placed[ki] = 1;
+                }
+            }
+            std::vector<size_t> orphans;
+            for (size_t i = 0; i < sessions.size(); ++i)
+                if (!placed[i]) orphans.push_back(i);
+            std::stable_sort(orphans.begin(), orphans.end(), byUpdated);
+            for (size_t oi : orphans) grouped.push_back(std::move(sessions[oi]));
+            sessions = std::move(grouped);
+        }
+
         // Restore: land on the preserved session (pending pref wins, else
         // the pre-rebuild selection by id), then forget the one-shot pref.
         if (!keepId.empty()) {
