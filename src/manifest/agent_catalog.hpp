@@ -1175,11 +1175,17 @@ inline std::vector<ManifestEntry> discoverManifests(const std::string& manifestD
 // painted frame (measured 12-14ms on the Manifests/Relics/Workflows pages).
 // The cache is invalidated explicitly by the UI refresh path, plus a wall
 // clock TTL so external edits still show up.
+namespace detail {
+inline std::vector<ManifestEntry> g_manifestCache;
+inline std::string g_manifestCacheDir;
+inline int64_t g_manifestCacheAtMs = 0;
+}  // namespace detail
+
 inline const std::vector<ManifestEntry>& discoverManifestsCached(
     const std::string& manifestDirOverride = "", int ttlMs = 30000) {
-    static std::vector<ManifestEntry> cache;
-    static std::string cacheDir;
-    static int64_t cacheAtMs = 0;
+    static std::vector<ManifestEntry>& cache = detail::g_manifestCache;
+    static std::string& cacheDir = detail::g_manifestCacheDir;
+    static int64_t& cacheAtMs = detail::g_manifestCacheAtMs;
     const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                               std::chrono::steady_clock::now().time_since_epoch())
                               .count();
@@ -1190,6 +1196,16 @@ inline const std::vector<ManifestEntry>& discoverManifestsCached(
         cacheAtMs = nowMs;
     }
     return cache;
+}
+
+// Seed the cache from an explicit discovery (refresh path) so draw-side
+// Cached callers never pay a second full scan after a refresh already did.
+inline void seedManifestCache(const std::string& dir,
+                              const std::vector<ManifestEntry>& entries) {
+    detail::g_manifestCache = entries;
+    detail::g_manifestCacheDir = dir;
+    detail::g_manifestCacheAtMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 // Force the next discoverManifestsCached() to re-scan.

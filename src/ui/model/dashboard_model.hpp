@@ -627,7 +627,9 @@ struct DashboardState {
     }
 
     void refreshManifests() {
-        applyManifestFilters(catalog::discoverManifests(manifestDir));
+        auto all = catalog::discoverManifests(manifestDir);
+        catalog::seedManifestCache(manifestDir, all);
+        applyManifestFilters(std::move(all));
         agents = catalog::discoverAgents(manifestDir);
     }
 
