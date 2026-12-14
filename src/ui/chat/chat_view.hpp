@@ -1375,6 +1375,19 @@ inline void drawChatSurface(inkcell::Surface& surface, inkcell::Rect frame, cons
             surface.text({ix, iy++}, inkcell::text::truncate(head, iw), theme::bright());
             if (!sel->title.empty() && sel->title != sel->body && iy < insp.bottom())
                 surface.text({ix, iy++}, inkcell::text::truncate(sel->title, iw), theme::italic_dim());
+            {
+                // Structured metadata line (same row data every view keys off).
+                std::string meta;
+                auto addm = [&](const std::string& v) {
+                    if (!v.empty()) meta += (meta.empty() ? "" : "  \u00b7  ") + v;
+                };
+                if (!sel->actionType.empty()) addm(sel->actionType);
+                if (!sel->actionMode.empty()) addm(sel->actionMode);
+                if (!sel->actionMeta.empty()) addm(sel->actionMeta);
+                addm(std::to_string(sel->body.size()) + "B");
+                if (!meta.empty() && iy < insp.bottom())
+                    surface.text({ix, iy++}, inkcell::text::truncate(meta, iw), theme::dim());
+            }
             if (iy < insp.bottom()) ++iy;
             const std::string& text = sel->body.empty() ? sel->title : sel->body;
             for (const auto& line : wrapWordsLossless(text, iw)) {

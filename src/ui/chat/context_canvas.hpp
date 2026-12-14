@@ -39,7 +39,7 @@ inline void drawContextCanvas(inkcell::Surface& s, inkcell::Rect frame,
     int y = frame.y + 1;
     s.text({ix, y++},
            inkcell::text::truncate(
-               "CONTEXT CANVAS \u00b7 hjkl pan \u00b7 +/- zoom \u00b7 Enter read \u00b7 q close", iw),
+               "CONTEXT CANVAS \u00b7 hjkl pan \u00b7 +/- zoom \u00b7 r refresh \u00b7 Enter read \u00b7 q close", iw),
            theme::dim());
     if (y < frame.bottom()) ++y;
     const int cellW = canvasCellW(c);
@@ -66,6 +66,7 @@ inline void drawContextCanvas(inkcell::Surface& s, inkcell::Rect frame,
         std::string head = std::string(kindGlyph(r.kind, r.ok)) + " " +
                            timelineKindName(r.kind);
         if (!r.actionName.empty()) head += " \u00b7 " + r.actionName;
+        if (!r.actionId.empty()) head += " #" + r.actionId;
         s.text({sx + 1, sy}, inkcell::text::truncate(head, cw - 2),
                sel ? theme::cyan() : theme::dim());
         const std::string& body = r.body.empty() ? r.title : r.body;

@@ -189,7 +189,26 @@ class AgentScene final : public BaseScene {
             };
             if (event.code == KeyCode::Escape ||
                 (event.code == KeyCode::Character && event.ch == 'q' && !event.ctrl())) {
+                // Sync canvas cursor back into the shared selection currency
+                // (blockRowIndex domain) so Stream/Compact/Alt resume on the
+                // same block the operator landed on in the canvas.
+                for (int i = 0; i < static_cast<int>(model_->blockRowIndex.size()); ++i) {
+                    if (model_->blockRowIndex[static_cast<size_t>(i)] == cv.cursor) {
+                        model_->selectedBlock = i;
+                        break;
+                    }
+                }
                 cv.open = false;
+                model_->rebuildViews();
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'r' && !event.ctrl()) {
+                const int prevCursorRow = cv.cursor;
+                cv.rows.assign(model_->activeRows().begin(), model_->activeRows().end());
+                cv.cursor = std::max(0, std::min(prevCursorRow, (int)cv.rows.size() - 1));
+                if (!cv.rows.empty() && cv.cursor < 0) cv.cursor = 0;
+                followCursor();
+                model_->dashboard.flashNotice("canvas refreshed");
                 return true;
             }
             if (event.code == KeyCode::Character && !event.ctrl()) {
