@@ -91,15 +91,6 @@ class AgentScene final : public BaseScene {
     // ------------------------------------------------------------------
     bool on_key(const inkcell::KeyEvent& event) override {
         using inkcell::KeyCode;
-        if (const char* kl = std::getenv("CORTEX_KEYLOG")) {
-            if (FILE* f = std::fopen(kl, "a")) {
-                std::fprintf(f, "key code=%d ch=%d ctrl=%d shift=%d compFocus=%d tlFocus=%d\n",
-                             (int)event.code, (int)event.ch, (int)event.ctrl(),
-                             (int)event.shift(), (int)model_->composer.focused,
-                             (int)model_->timelineFocus);
-                std::fclose(f);
-            }
-        }
 
         if (model_->askActive) return handleAskKey(event);
 
