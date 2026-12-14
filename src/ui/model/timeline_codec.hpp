@@ -35,8 +35,8 @@ enum class TimelineKind {
 
 struct TimelineRow {
     TimelineKind kind = TimelineKind::Log;
-    std::string title;
-    std::string body;
+    std::string title{};
+    std::string body{};
     bool ok = true;
     std::string actionType{};  // tool|agent|feed|relic|workflow
     std::string actionName{};

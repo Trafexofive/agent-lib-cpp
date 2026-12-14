@@ -903,16 +903,23 @@ class AgentScene final : public BaseScene {
         // Requires inkcell keyboard_enhance (CSI-u / modifyOtherKeys) so
         // modified Enter is distinguishable from bare CR.
         if (event.code == KeyCode::Enter) {
+            // Commit the highlighted completion BEFORE clearing its state.
+            // The old order cleared tabMatches first, so Enter submitted the
+            // raw prefix (or ran history) after Up/Down navigation.
+            const bool hasSlashPick =
+                !model_->tabMatches.empty() && model_->tabMatchIndex >= 0 &&
+                model_->tabMatchIndex < static_cast<int>(model_->tabMatches.size());
+            std::string slashPick;
+            if (hasSlashPick)
+                slashPick = model_->tabMatches[static_cast<size_t>(model_->tabMatchIndex)];
             model_->clearTabCompletion();
             if (event.shift() || event.ctrl()) {
-                // Newline path — TextArea inserts '\n' on Enter.
+                // Newline path — TextArea inserts '\n'.
                 return model_->composer.handle_key(event);
             }
-            if (!model_->tabMatches.empty() && model_->tabMatchIndex >= 0 &&
-                model_->tabMatchIndex < static_cast<int>(model_->tabMatches.size())) {
-                const std::string& pick = model_->tabMatches[static_cast<size_t>(model_->tabMatchIndex)];
-                model_->composer.value = pick;
-                model_->composer.cursor = static_cast<int>(pick.size());
+            if (hasSlashPick) {
+                model_->composer.value = slashPick;
+                model_->composer.cursor = static_cast<int>(slashPick.size());
             }
             if (runSlashCommand()) return true;
             if (chat::runBangCommand(*model_, model_->composer.value)) return true;

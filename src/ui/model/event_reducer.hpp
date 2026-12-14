@@ -23,8 +23,8 @@ struct TurnState {
     bool failed = false;
     bool showRaw = false;
     std::string status = "idle";
-    std::string raw;
-    std::string finalText;
+    std::string raw{};
+    std::string finalText{};
     int64_t turnStartMs = 0;
     int64_t lastTurnElapsedMs = 0;
 };
@@ -35,9 +35,9 @@ struct ReduceEffects {
     bool needPersist = false;
     // Host must handle these (not pure store).
     bool hasNotification = false;
-    UiEvent notification;  // copy of Notification event
+    UiEvent notification{};  // copy of Notification event
     bool hasAskDialog = false;
-    UiEvent askDialog;
+    UiEvent askDialog{};
     bool hasAskDialogResult = false;
 };
 

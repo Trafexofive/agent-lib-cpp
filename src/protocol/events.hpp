@@ -15,17 +15,17 @@
 namespace cortex::mk3 {
 
 struct ProtocolAction {
-    std::string type, name, id, body;
+    std::string type{}, name{}, id{}, body{};
     bool sync = true;
     std::string mode = "sync";
-    std::map<std::string, std::string> modifiers;
+    std::map<std::string, std::string> modifiers{};
 };
 
 struct ProtocolResult {
-    std::string id;
+    std::string id{};
     bool ok = true;
-    std::string summary;
-    std::string toolName;
+    std::string summary{};
+    std::string toolName{};
     int exitCode = 0;
     double elapsedMs = 0;
     size_t outputBytes = 0;
@@ -35,9 +35,9 @@ enum class ProtocolEventKind { THOUGHT, ACTION, RESULT, RESPONSE, STATUS, RETRY 
 
 struct ProtocolEvent {
     ProtocolEventKind kind = ProtocolEventKind::THOUGHT;
-    std::string text;
-    ProtocolAction action;
-    ProtocolResult result;
+    std::string text{};
+    ProtocolAction action{};
+    ProtocolResult result{};
 };
 
 inline const char* protocolEventKindName(ProtocolEventKind k) {

@@ -48,18 +48,18 @@ inline const char* uiEventKindName(UiEventKind kind) {
 
 struct UiEvent {
     UiEventKind kind = UiEventKind::Log;
-    std::string text;
-    std::string id;
-    ProtocolEvent protocol;
+    std::string text{};
+    std::string id{};
+    ProtocolEvent protocol{};
     size_t protocolIndex = 0;
-    Json::Value json;
+    Json::Value json{};
     bool final = false;
 
     // Notification extras: severity (info/warn/error), source tag (e.g. "retry",
     // "rate-limit"), optional id for de-duplication. The chat TUI collapses
     // batches with the same id+source so retries become one badge.
-    std::string severity;     // "info" | "warn" | "error"
-    std::string source;       // short label for grouping ("empty-response", "curl-28")
+    std::string severity{};     // "info" | "warn" | "error"
+    std::string source{};       // short label for grouping ("empty-response", "curl-28")
     int attempt = 0;          // retry sequence index
     int maxAttempts = 0;      // total configured attempts
 
