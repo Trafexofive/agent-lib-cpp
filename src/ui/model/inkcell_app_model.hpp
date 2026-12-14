@@ -114,7 +114,9 @@ struct ShellModel : TimelineStore {
     int startSectionPref = -1;
     std::string defaultAgentName = "default";
     std::string engineProvider, engineModel, engineManifestDir, engineSystemPrompt;
-    std::string devFrameLogPath, devKeyLogPath;  // DEV env toggles (live setenv)  // settings session.default_agent  // DashboardSection boot page; -1 = Home (settings CHROME.start_page)
+    std::string devFrameLogPath, devKeyLogPath;  // DEV env toggles (live setenv)
+    // settings session.default_agent
+    // DashboardSection boot page; -1 = Home (settings CHROME.start_page)
     // Master pill switch — false removes the dock (stage uses full bottom padding).
     bool navPillEnabled = true;
     // Auto-hide delay in zen mode (ms). 0 = never auto-hide.

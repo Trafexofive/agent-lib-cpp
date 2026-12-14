@@ -200,6 +200,10 @@ sc_settings_audit() {
   check_present settings-audit 'Build' "$OUT/52-set-build.txt" "Build info row exists"
   tmux send-keys -t qa Escape; sleep 0.8; tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Default Provider'; sleep 1.2; shot 53-set-engine
   check_present settings-audit 'Default Provider' "$OUT/53-set-engine.txt" "ENGINE provider row exists"
+  tmux send-keys -t qa Escape; sleep 0.8; tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Frame Log Path'; sleep 1.2; shot 54-set-dev
+  check_present settings-audit 'Frame Log Path' "$OUT/54-set-dev.txt" "DEV frame log row exists"
+  tmux send-keys -t qa Escape; sleep 0.8; tmux send-keys -t qa '/'; sleep 0.8; tmux send-keys -t qa 'Key Log Path'; sleep 1.2; shot 55-set-keylog
+  check_present settings-audit 'Key Log Path' "$OUT/55-set-keylog.txt" "DEV key log row exists"
   stop
 }
 
