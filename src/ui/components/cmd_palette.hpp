@@ -556,10 +556,12 @@ inline bool drawCmdPalette(inkcell::Surface& s, inkcell::Rect page, CmdPalette& 
         }
     } else if (const auto* sel = pal.selected()) {
         // Detail strip — one line of context for selection (no key dump)
+        std::string strip = std::string("▸ ") + sel->label +
+                            (sel->hint.empty() ? "" : "  —  " + sel->hint);
+        if (pal.query.empty() && !pal.history.empty())
+            strip += "  ·  ↑ recall: " + pal.history.back();
         s.text({box.x + 2, box.bottom() - 1},
-               inkcell::text::truncate(std::string("▸ ") + sel->label +
-                                           (sel->hint.empty() ? "" : "  —  " + sel->hint),
-                                       box.w - 4),
+               inkcell::text::truncate(strip, box.w - 4),
                theme::italic_dim().with_bg(panel.bg));
     }
 
