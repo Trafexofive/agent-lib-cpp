@@ -378,6 +378,18 @@ inline bool ShellModel::projectOneRow(const TimelineRow& row, int ri, int& focus
 
         // Render mode for action/result bodies (pretty / compact / raw).
         std::string renderedBody = row.body;
+        if ((row.kind == TimelineKind::Response || row.kind == TimelineKind::Final) &&
+            markdownBackend == 1) {
+            // Md4c transcript normalization: strip markers, join tables.
+            const auto& parsed = chat::parseMarkdownCached(
+                row.body, chat::MarkdownBackend::Md4c);
+            std::string flat;
+            for (const auto& ml : parsed) {
+                if (!flat.empty()) flat += '\n';
+                flat += ml.text;
+            }
+            renderedBody = std::move(flat);
+        }
         if (row.kind == TimelineKind::Action)
             renderedBody = formatActionBodyForChat(row.body, actionBodyMode);
         else if (row.kind == TimelineKind::Result)

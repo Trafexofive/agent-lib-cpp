@@ -40,6 +40,7 @@ struct UiPrefState {
     // 0=live 1=session 2=engine
     int chatFooterPane = 0;
     int footerDensity = 0;  // 0 auto · 1 compact · 2 expanded
+    int markdownBackend = 0;  // 0 legacy · 1 md4c · 2 plain
     int chatBodyMode = 0;  // 0 stream 1 compact
     // Chat-side field underlay. Inherits shared gfx::activeFieldIndex; this
     // is the on/off gate for the chat surface specifically.
@@ -285,6 +286,7 @@ inline void loadUiPrefs() {
         if (!out.empty()) shad.outputBodyFmt = out;
         shad.chatFooterPane = jsonGetInt(body, "chat_footer_pane", 0);
         shad.footerDensity = std::max(0, std::min(2, jsonGetInt(body, "footer_density", 0)));
+    shad.markdownBackend = std::max(0, std::min(2, jsonGetInt(body, "markdown_backend", 0)));
         shad.chatBodyMode = jsonGetInt(body, "chat_body_mode", 0);
     }
     shad.chatFieldEnabled = jsonGetBool(body, "chat_field_enabled", false);
@@ -377,6 +379,7 @@ inline void applyUiPrefsToModel(Model& model) {
         if (p > 2) p = 2;
         model.chatFooterPane = static_cast<chat::ChatFooterPane>(p);
     model.footerDensity = s.footerDensity;
+    model.markdownBackend = s.markdownBackend;
     }
     {
         int b = s.chatBodyMode;
@@ -425,6 +428,7 @@ inline void captureUiPrefsFromModel(const Model& model) {
     s.outputBodyFmt = bodyRenderModeName(model.resultBodyMode);
     s.chatFooterPane = static_cast<int>(model.chatFooterPane);
     s.footerDensity = model.footerDensity;
+    s.markdownBackend = model.markdownBackend;
     s.chatBodyMode = model.chatBodyMode;
     s.chatFieldEnabled = model.chatFieldEnabled;
     s.fieldResolution = model.fieldResolution;
@@ -486,6 +490,7 @@ inline std::string serializeUiPrefs(const std::string& themeName,
     root["output_body_fmt"] = s.outputBodyFmt;
     root["chat_footer_pane"] = s.chatFooterPane;
     root["footer_density"] = s.footerDensity;
+    root["markdown_backend"] = s.markdownBackend;
     root["chat_body_mode"] = s.chatBodyMode;
     root["chat_field_enabled"] = s.chatFieldEnabled;
     root["field_resolution"] = s.fieldResolution;

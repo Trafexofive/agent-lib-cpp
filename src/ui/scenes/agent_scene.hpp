@@ -233,7 +233,7 @@ class AgentScene final : public BaseScene {
                     std::string title = r.title.empty() ? std::string(timelineKindName(r.kind)) : r.title;
                     std::string body = r.body.empty() ? r.title : r.body;
                     cv.open = false;
-                    chat::openBlockReader(model_->blockReader, title, body);
+                    chat::openBlockReader(model_->blockReader, title, body, model_->markdownBackend);
                 }
                 return true;
             }
@@ -578,7 +578,7 @@ class AgentScene final : public BaseScene {
                     model_->dashboard.flashNotice("peek · " + res.get("error", "failed").asString());
                     return true;
                 }
-                chat::openBlockReader(model_->blockReader, addr, body);
+                chat::openBlockReader(model_->blockReader, addr, body, model_->markdownBackend);
                 return true;
             }
             // X: export selection to the artifact store.
@@ -1172,6 +1172,7 @@ class AgentScene final : public BaseScene {
         vm.historyFocused = model_->timelineFocus || !model_->composer.focused;
         vm.showThoughts = model_->showThoughts;
         vm.bodyMode = model_->chatBodyMode;
+        vm.markdownBackend = model_->markdownBackend;
         vm.fieldEnabled = model_->chatFieldEnabled && gfx::fieldEnabled();
         vm.fieldVariant = gfx::themeVariantIndex();
         vm.fieldSeconds = vm.fieldEnabled ? gfx::nowSeconds() : 0.f;

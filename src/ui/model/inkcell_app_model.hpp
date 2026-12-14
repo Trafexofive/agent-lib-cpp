@@ -160,6 +160,7 @@ struct ShellModel : TimelineStore {
     // Cyclable footer under the prompt (Ctrl-F). See chat_footer.hpp.
     chat::ChatFooterPane chatFooterPane = chat::ChatFooterPane::Live;
     int footerDensity = 0;  // 0 auto · 1 compact · 2 expanded (Settings · CHAT)
+    int markdownBackend = 0;  // 0 legacy · 1 md4c · 2 plain (Settings · CHAT)
     // 0 stream · 1 compact — Ctrl-O cycles
     int chatBodyMode = 0;
     static constexpr int kMaxBodyLines = 50;

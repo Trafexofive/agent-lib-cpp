@@ -259,6 +259,17 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
             else if (s == "Raw") m.resultBodyMode = BodyRenderMode::Raw;
             else m.resultBodyMode = BodyRenderMode::PrettyJson;
         });
+    p.add_enum("CHAT", "chat.markdown", "Markdown",
+               {"Legacy", "Md4c", "Plain"},
+               m.markdownBackend == 1 ? std::string("Md4c")
+               : m.markdownBackend == 2 ? std::string("Plain")
+                                       : std::string("Legacy"))
+        .bind(&m.markdownBackend)
+        .desc("Markdown renderer for reader/inspector (Legacy = built-in heuristic)")
+        .on_change([&m](const inkcell::YamlValue& v) {
+            const std::string s = v.as_string();
+            m.markdownBackend = s == "Md4c" ? 1 : s == "Plain" ? 2 : 0;
+        });
     p.add_bool("CHAT", "chat.raw_stream", "Raw Stream", m.showRaw)
         .bind(&m.showRaw)
         .desc("Show the undecorated model stream");

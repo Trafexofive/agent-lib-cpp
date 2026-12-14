@@ -71,6 +71,7 @@ struct ChatSurfaceModel {
     std::string scopeName;  // drilled-in subagent name (empty at root) for header/status scope indicator
     // 0 stream · 1 compact — Ctrl-O cycle
     int bodyMode = 0;
+    int markdownBackend = 0;  // 0 legacy · 1 md4c · 2 plain
     // Field underlay (Settings · CHAT field_bg + LOOK field controls).
     bool fieldEnabled = false;
     int fieldVariant = 0;
@@ -1390,9 +1391,42 @@ inline void drawChatSurface(inkcell::Surface& surface, inkcell::Rect frame, cons
             }
             if (iy < insp.bottom()) ++iy;
             const std::string& text = sel->body.empty() ? sel->title : sel->body;
-            for (const auto& line : wrapWordsLossless(text, iw)) {
-                if (iy >= insp.bottom() - 2) break;
-                surface.text({ix, iy++}, line, theme::text());
+            if (m.markdownBackend != 0) {
+                const auto& parsed = parseMarkdownCached(
+                    text, m.markdownBackend == 2 ? MarkdownBackend::Plain
+                                                 : MarkdownBackend::Md4c);
+                for (const auto& ml : parsed) {
+                    if (iy >= insp.bottom() - 2) break;
+                    auto wrapped = wrapWordsLossless(ml.text, iw);
+                    if (wrapped.size() == 1 && !ml.spans.empty()) {
+                        int cx = ix;
+                        for (const auto& sp : ml.spans) {
+                            auto sst = theme::text();
+                            if (sp.flags & MdBold) sst.bold = true;
+                            if (sp.flags & MdItalic) sst.italic = true;
+                            if (sp.flags & MdCode) sst.fg = theme::cyan().fg;
+                            if (sp.flags & MdLink) { sst.fg = theme::cyan().fg; sst.italic = true; }
+                            if (sp.flags & MdStrike) sst.dim = true;
+                            int avail = std::max(0, ix + iw - cx);
+                            if (avail <= 0) break;
+                            surface.text({cx, iy},
+                                         inkcell::text::truncate(sp.text, avail), sst);
+                            cx += static_cast<int>(inkcell::text::display_width(sp.text));
+                            if (cx >= ix + iw) break;
+                        }
+                        ++iy;
+                    } else {
+                        for (const auto& line : wrapped) {
+                            if (iy >= insp.bottom() - 2) break;
+                            surface.text({ix, iy++}, line, theme::text());
+                        }
+                    }
+                }
+            } else {
+                for (const auto& line : wrapWordsLossless(text, iw)) {
+                    if (iy >= insp.bottom() - 2) break;
+                    surface.text({ix, iy++}, line, theme::text());
+                }
             }
             if (iy < insp.bottom())
                 surface.text({ix, iy}, inkcell::text::truncate("Enter read \u00b7 Space select \u00b7 p pipe \u00b7 a ask", iw), theme::dim());

@@ -18,6 +18,7 @@
 #include "inkcell/surface.hpp"
 #include "inkcell/text.hpp"
 #include "src/ui/theme/cortex_theme.hpp"
+#include "src/ui/chat/markdown_spans.hpp"
 
 namespace cortex::mk3::ui::chat {
 
@@ -37,6 +38,10 @@ struct BlockReaderState {
     // Search (/ n N)
     bool wrap = true;
     bool showLineNumbers = false;
+    int markdownBackend = 0;  // 0 legacy · 1 md4c · 2 plain (set at open)
+    int parsedBackend = -1;
+    bool parsedWrap = true;
+    std::vector<std::vector<MdSpan>> lineSpans;  // parallel to lines (empty = plain)
     bool searchMode = false;
     std::string searchQuery;
     std::string lastSearch;
@@ -92,11 +97,13 @@ inline bool looksLikeMarkdown(const std::string& body) {
     return hits >= 2;
 }
 
-inline void openBlockReader(BlockReaderState& r, std::string title, std::string body) {
+inline void openBlockReader(BlockReaderState& r, std::string title, std::string body,
+                            int backend = 0) {
     r = BlockReaderState{};
     r.open = true;
     r.title = std::move(title);
     r.body = std::move(body);
+    r.markdownBackend = backend;
     r.markdown = looksLikeMarkdown(r.body);
 }
 
@@ -105,10 +112,77 @@ inline void closeBlockReader(BlockReaderState& r) { r = BlockReaderState{}; }
 inline void rebuildBlockReaderLines(BlockReaderState& r, int width) {
     width = std::max(20, width);
     if (!r.wrap) width = 100000;
-    if (r.wrapW == width && !r.lines.empty()) return;
+    if (r.wrapW == width && r.parsedBackend == r.markdownBackend &&
+        r.parsedWrap == r.wrap && !r.lines.empty())
+        return;
+    r.parsedBackend = r.markdownBackend;
+    r.parsedWrap = r.wrap;
+    r.lineSpans.clear();
+    if (r.markdownBackend != 0) {
+        // Span backend (Md4c/Plain): wrap span glyphs, preserving styles.
+        const auto& parsed = parseMarkdownCached(
+            r.body, r.markdownBackend == 2 ? MarkdownBackend::Plain
+                                           : MarkdownBackend::Md4c);
+        struct Glyph { std::string g; uint8_t flags; int w; };
+        for (const auto& ml : parsed) {
+            std::vector<Glyph> glyphs;
+            for (const auto& sp : ml.spans) {
+                const std::string& t = sp.text;
+                for (size_t i = 0; i < t.size();) {
+                    unsigned char c = static_cast<unsigned char>(t[i]);
+                    size_t len = 1;
+                    if ((c & 0xE0) == 0xC0) len = 2;
+                    else if ((c & 0xF0) == 0xE0) len = 3;
+                    else if ((c & 0xF8) == 0xF0) len = 4;
+                    if (i + len > t.size()) len = 1;
+                    std::string g = t.substr(i, len);
+                    int gw = inkcell::text::display_width(g);
+                    if (gw <= 0) gw = (g == " " ? 1 : 0);
+                    glyphs.push_back({g, sp.flags, gw});
+                    i += len;
+                }
+            }
+            std::string cur;
+            std::vector<MdSpan> curSpans;
+            int used = 0;
+            auto flushGlyphs = [&]() {
+                r.lines.push_back(cur);
+                r.lineKind.push_back(ml.kind);
+                r.lineSpans.push_back(curSpans);
+                cur.clear();
+                curSpans.clear();
+                used = 0;
+            };
+            if (glyphs.empty()) {
+                r.lines.push_back("");
+                r.lineKind.push_back(ml.kind);
+                r.lineSpans.push_back({});
+                continue;
+            }
+            for (const auto& gl : glyphs) {
+                if (gl.w > 0 && used + gl.w > width && !cur.empty()) flushGlyphs();
+                if (!curSpans.empty() && curSpans.back().flags == gl.flags)
+                    curSpans.back().text += gl.g;
+                else
+                    curSpans.push_back({gl.g, gl.flags});
+                cur += gl.g;
+                used += gl.w;
+            }
+            if (!cur.empty() || glyphs.empty()) flushGlyphs();
+        }
+        if (r.lines.empty()) {
+            r.lines.push_back("(empty)");
+            r.lineKind.push_back(4);
+            r.lineSpans.push_back({});
+        }
+        r.wrapW = width;
+        r.cursor = std::max(0, std::min(r.cursor, static_cast<int>(r.lines.size()) - 1));
+        return;
+    }
     r.wrapW = width;
     r.lines.clear();
     r.lineKind.clear();
+    r.lineSpans.clear();
 
     bool inFence = false;
     size_t start = 0;
@@ -536,8 +610,26 @@ inline void drawBlockReader(inkcell::Surface& surface, inkcell::Rect page,
             std::snprintf(num, sizeof(num), "%4d", lineIdx + 1);
             surface.text({body.x + 1, body.y + y}, num, theme::dim().with_bg(st.bg));
         }
-        surface.text({body.x + gutterW, body.y + y},
-                     inkcell::text::fit_left(r.lines[idx], std::max(1, body.w - gutterW)), st);
+        if (idx < r.lineSpans.size() && !r.lineSpans[idx].empty()) {
+            int cx = body.x + gutterW;
+            for (const auto& sp : r.lineSpans[idx]) {
+                auto sst = st;
+                if (sp.flags & MdBold) sst.bold = true;
+                if (sp.flags & MdItalic) sst.italic = true;
+                if (sp.flags & MdCode) sst.fg = theme::cyan().fg;
+                if (sp.flags & MdLink) { sst.fg = theme::cyan().fg; sst.italic = true; }
+                if (sp.flags & MdStrike) sst.dim = true;
+                int avail = std::max(0, body.x + body.w - cx);
+                if (avail <= 0) break;
+                surface.text({cx, body.y + y},
+                             inkcell::text::truncate(sp.text, avail), sst);
+                cx += static_cast<int>(inkcell::text::display_width(sp.text));
+                if (cx >= body.x + body.w) break;
+            }
+        } else {
+            surface.text({body.x + gutterW, body.y + y},
+                         inkcell::text::fit_left(r.lines[idx], std::max(1, body.w - gutterW)), st);
+        }
 
         // Char-visual: underline-ish caret mark via inverse block at cursor col
         if (onCursor && r.visual != ReaderVisual::Line) {

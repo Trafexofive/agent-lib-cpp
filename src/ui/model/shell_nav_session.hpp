@@ -364,7 +364,7 @@ inline bool ShellModel::enterSelected() {
         case TimelineKind::Log: title = row->title.empty() ? "notice" : row->title; break;
         default: title = row->title.empty() ? "block" : row->title; break;
     }
-    chat::openBlockReader(blockReader, std::move(title), std::move(body));
+    chat::openBlockReader(blockReader, std::move(title), std::move(body), markdownBackend);
     timelineFocus = true;
     composer.focused = false;
     return true;

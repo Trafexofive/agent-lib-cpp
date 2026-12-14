@@ -22,7 +22,7 @@ ifeq ($(BUILD_STAMP),)
 BUILD_STAMP := nogit
 endif
 CXXFLAGS += -DCORTEX_BUILD_STAMP=\"$(BUILD_STAMP)\"
-LDFLAGS  ?= -lcurl -ljsoncpp -lpthread -lreadline
+LDFLAGS  ?= -lcurl -ljsoncpp -lpthread -lreadline -lmd4c
 
 SRC_DIR   := src
 BUILD_DIR := build
@@ -354,6 +354,22 @@ $(PHIST_TEST_BIN): $(OBJS) $(PHIST_TEST_OBJ)
 
 test-prompt-history: $(PHIST_TEST_BIN)
 	./$(PHIST_TEST_BIN)
+
+# ── Markdown span backend tests ──
+MDSPANS_TEST_SRC := src/testing/markdown_spans_test.cpp
+MDSPANS_TEST_OBJ := $(BUILD_DIR)/testing/markdown_spans_test.o
+MDSPANS_TEST_BIN := $(BUILD_DIR)/markdown-spans-test
+
+$(MDSPANS_TEST_OBJ): $(MDSPANS_TEST_SRC)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(MDSPANS_TEST_BIN): $(OBJS) $(MDSPANS_TEST_OBJ)
+	$(CXX) $(filter-out $(BUILD_DIR)/main.o,$(OBJS)) $(MDSPANS_TEST_OBJ) -o $@ $(LDFLAGS)
+
+test-markdown: $(MDSPANS_TEST_BIN)
+	./$(MDSPANS_TEST_BIN)
+
 
 # ── Session round-trip tests (AC14/04/17/18) ──
 SESS_TEST_SRC := src/testing/session_test.cpp
