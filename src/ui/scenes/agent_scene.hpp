@@ -1114,6 +1114,7 @@ class AgentScene final : public BaseScene {
         // Build cyclable footer (under prompt). No top header.
         chat::ChatFooterModel foot;
         foot.pane = model_->chatFooterPane;
+        foot.footerDensity = model_->footerDensity;
         foot.running = vm.running;
         foot.failed = vm.failed;
         foot.inputFocused = vm.inputFocused;

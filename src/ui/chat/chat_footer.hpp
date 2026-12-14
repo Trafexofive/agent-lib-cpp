@@ -129,19 +129,26 @@ struct ChatFooterModel {
     int turnCount = 0;
     int queuedSteer = 0;
     int bodyMode = 0;  // 0 stream · 1 compact
+    int footerDensity = 0;  // 0 auto · 1 compact(3) · 2 expanded(5)
     std::string compactProfile;  // light | balanced | aggressive | trim | …
     std::vector<std::string> extraLines;
 };
 
-inline int footerBaseRows(const ChatFooterModel&) { return 5; }
-
-inline int footerHeightFor(const ChatFooterModel&, int maxAvail) {
-    if (maxAvail < 1) return 0;
-    return std::min(5, maxAvail);
+inline int footerBaseRows(const ChatFooterModel& f) {
+    if (f.footerDensity == 1) return 3;
+    if (f.footerDensity == 2) return 5;
+    if (f.pane == ChatFooterPane::Live)
+        return (f.running || f.failed || f.childPending > 0 || f.queuedSteer > 0) ? 4 : 3;
+    return 5;
 }
 
-inline constexpr int kChatFooterHMin = 5;
-inline constexpr int kChatFooterHTypical = 5;
+inline int footerHeightFor(const ChatFooterModel& f, int maxAvail) {
+    if (maxAvail < 1) return 0;
+    return std::min(footerBaseRows(f), maxAvail);
+}
+
+inline constexpr int kChatFooterHMin = 3;
+inline constexpr int kChatFooterHTypical = 4;
 
 inline void drawCtxMeter(inkcell::Surface& surface, int x, int y, int barW, float pct,
                          inkcell::Style on, inkcell::Style off) {

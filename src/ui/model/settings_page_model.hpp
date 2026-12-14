@@ -272,6 +272,17 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
                                : s2 == "Engine" ? chat::ChatFooterPane::Engine
                                                 : chat::ChatFooterPane::Live;
         });
+    p.add_enum("CHAT", "chat.footer_density", "Footer Density",
+               {"Auto", "Compact", "Expanded"},
+               m.footerDensity == 1 ? std::string("Compact")
+               : m.footerDensity == 2 ? std::string("Expanded")
+                                      : std::string("Auto"))
+        .bind(&m.footerDensity)
+        .desc("Auto: idle 3 rows, live 4, detail panes 5 · Compact: always 3 · Expanded: always 5")
+        .on_change([&m](const inkcell::YamlValue& v) {
+            const std::string s = v.as_string();
+            m.footerDensity = s == "Compact" ? 1 : s == "Expanded" ? 2 : 0;
+        });
     p.add_bool("CHAT", "chat.live_follow", "Live Follow", m.autoFollowLive)
         .bind(&m.autoFollowLive)
         .desc("Stick to the streaming tail while a turn is live");

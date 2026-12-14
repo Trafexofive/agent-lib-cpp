@@ -39,6 +39,7 @@ struct UiPrefState {
     std::string outputBodyFmt = "json";
     // 0=live 1=session 2=engine
     int chatFooterPane = 0;
+    int footerDensity = 0;  // 0 auto · 1 compact · 2 expanded
     int chatBodyMode = 0;  // 0 stream 1 compact
     // Chat-side field underlay. Inherits shared gfx::activeFieldIndex; this
     // is the on/off gate for the chat surface specifically.
@@ -282,6 +283,7 @@ inline void loadUiPrefs() {
         std::string out = jsonGetString(body, "output_body_fmt");
         if (!out.empty()) shad.outputBodyFmt = out;
         shad.chatFooterPane = jsonGetInt(body, "chat_footer_pane", 0);
+        shad.footerDensity = std::max(0, std::min(2, jsonGetInt(body, "footer_density", 0)));
         shad.chatBodyMode = jsonGetInt(body, "chat_body_mode", 0);
     }
     shad.chatFieldEnabled = jsonGetBool(body, "chat_field_enabled", false);
@@ -372,6 +374,7 @@ inline void applyUiPrefsToModel(Model& model) {
         if (p < 0) p = 0;
         if (p > 2) p = 2;
         model.chatFooterPane = static_cast<chat::ChatFooterPane>(p);
+    model.footerDensity = s.footerDensity;
     }
     {
         int b = s.chatBodyMode;
@@ -418,6 +421,7 @@ inline void captureUiPrefsFromModel(const Model& model) {
     s.inputBodyFmt = bodyRenderModeName(model.actionBodyMode);
     s.outputBodyFmt = bodyRenderModeName(model.resultBodyMode);
     s.chatFooterPane = static_cast<int>(model.chatFooterPane);
+    s.footerDensity = model.footerDensity;
     s.chatBodyMode = model.chatBodyMode;
     s.chatFieldEnabled = model.chatFieldEnabled;
     s.fieldResolution = model.fieldResolution;
@@ -477,6 +481,7 @@ inline std::string serializeUiPrefs(const std::string& themeName,
     root["input_body_fmt"] = s.inputBodyFmt;
     root["output_body_fmt"] = s.outputBodyFmt;
     root["chat_footer_pane"] = s.chatFooterPane;
+    root["footer_density"] = s.footerDensity;
     root["chat_body_mode"] = s.chatBodyMode;
     root["chat_field_enabled"] = s.chatFieldEnabled;
     root["field_resolution"] = s.fieldResolution;

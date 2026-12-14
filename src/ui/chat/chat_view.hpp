@@ -1309,14 +1309,13 @@ inline void drawCompletionMenu(inkcell::Surface& surface, inkcell::Rect area,
     }
 }
 
-// Footer is a fixed 5-row plate.
+// Footer height is density/pane-driven (see chat_footer.hpp).
 inline int chatFooterReserve(const ChatFooterModel* footer, int frameH, int promptH,
                              int menuH) {
     if (!footer) return 0;
-    (void)promptH;
-    (void)menuH;
-    if (frameH < 12) return std::min(5, std::max(1, frameH / 4));
-    return 5;
+    const int avail = std::max(1, frameH - promptH - menuH - 4);
+    if (frameH < 12) return std::min(footerHeightFor(*footer, 5), std::max(1, frameH / 4));
+    return footerHeightFor(*footer, avail);
 }
 
 }  // namespace cortex::mk3::ui::chat
