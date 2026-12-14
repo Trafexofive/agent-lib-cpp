@@ -108,3 +108,25 @@ asking): recurring TZID rules drift across DST in local time (store
 is floating); CalDAV XML parsing is string-scan (no XML lib);
 Journal has vim normal mode but no ex commands; `calendar ask`
 still shells to pi by design.
+
+## Post-handoff updates (2026-12-14)
+
+- Framework: snapshot testing harness (`include/inkcell/testing/snapshot.hpp`,
+  tests in `tests/test_widgets.cpp`) — render offscreen + synthesized input;
+  prefer it over tmux choreography for framework-level behavior.
+- Framework: `TextAreaState` gained vim normal mode (`handle_vim_key`),
+  `transpose_chars()`, `kill_word_forward()`; the calendar note editor
+  now runs on it (shell keeps Enter/Esc/Ctrl+S/Ctrl+E semantics).
+- Calendar: `src/data/ical.hpp` + `src/data/caldav.hpp` extracted from
+  the CLI monolith (one wire implementation for CLI/TUI/agent).
+  CalDAV sync is two-way and **Radicale-verified**: push-first
+  (PUT hash-diffs to server-owned hrefs, DELETE vanished), pull-first
+  only on the very first sync (empty state). Config: env wins, then
+  `caldav:` block in settings.yaml; Settings page has a Sync section.
+- JSON DOM numbers are `double` end-to-end (int64 storage retired);
+  serializer prints integers identically. Legacy stores load unchanged.
+- `make warning-budget` is calendar-clean; its only failure is the
+  tower-of-babel submodule example (operator WIP — check whose TU
+  failed before reacting).
+- Store fuzz gate: mutated-store runs must never crash the loader
+  (corrupt files get `.corrupt-<ts>` backups by design).
