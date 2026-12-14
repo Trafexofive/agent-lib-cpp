@@ -266,6 +266,9 @@ inline int runInkcellRepl(const InkcellAppConfig &cfg, Agent &agent,
                         model.activeWorkflowName =
                             std::filesystem::path(path).stem().string();
                         model.requestRoute(PendingRoute::Workflow);
+                    } else if (kind == "feed") {
+                        model.activeFeedManifestPath = path;
+                        model.requestRoute(PendingRoute::Feed);
                     } else if (!kind.empty()) {
                         model.dashboard.flashNotice(
                             kind + " page · not implemented yet");

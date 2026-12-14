@@ -11,6 +11,7 @@ enum class PendingRoute {
     Tool,      // dedicated tool page
     Relic,     // dedicated relic page
     Workflow,  // dedicated workflow page (canvas + run)
+    Feed,      // dedicated feed page (inspect)
     Main,      // dashboard / hub
     Quit,      // app.quit
 };
@@ -25,6 +26,8 @@ inline const char* pendingRouteAction(PendingRoute r) {
             return "scene.relic";
         case PendingRoute::Workflow:
             return "scene.workflow";
+        case PendingRoute::Feed:
+            return "scene.feed";
         case PendingRoute::Main:
             return "scene.main";
         case PendingRoute::Quit:
@@ -50,6 +53,8 @@ inline const char* pendingRouteName(PendingRoute r) {
             return "relic";
         case PendingRoute::Workflow:
             return "workflow";
+        case PendingRoute::Feed:
+            return "feed";
         case PendingRoute::Main:
             return "main";
         case PendingRoute::Quit:
@@ -65,6 +70,7 @@ inline PendingRoute pendingRouteFromName(const std::string& s) {
     if (s == "tool") return PendingRoute::Tool;
     if (s == "relic") return PendingRoute::Relic;
     if (s == "workflow") return PendingRoute::Workflow;
+    if (s == "feed") return PendingRoute::Feed;
     if (s == "main") return PendingRoute::Main;
     if (s == "quit") return PendingRoute::Quit;
     return PendingRoute::None;

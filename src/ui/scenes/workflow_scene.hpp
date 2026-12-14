@@ -42,6 +42,12 @@ class WorkflowScene final : public BaseScene {
             "workflow · " + n + " · ↵ run · i inputs · [] node · +/- zoom · r reload · x stop · m hub";
     }
 
+    void on_tick(inkcell::Tick t) override {
+        BaseScene::on_tick(t);
+        if (wfFieldsPath_ != model_->activeWorkflowManifestPath)
+            buildInputFields();
+    }
+
     bool on_key(const inkcell::KeyEvent& event) override {
         using inkcell::KeyCode;
         auto& dash = model_->dashboard;
@@ -66,6 +72,12 @@ class WorkflowScene final : public BaseScene {
             return true;
         }
 
+
+        if (event.ctrl() && event.code == KeyCode::Character &&
+            (event.ch == 'j' || event.ch == 'J' || event.ch == 'k' || event.ch == 'K')) {
+            if (model_->cycleManifestPage((event.ch == 'j' || event.ch == 'J') ? -1 : 1))
+                return true;
+        }
         // ── Inputs panel: editing capture first, then panel nav ──
         if (wfEditing_) {
             if (event.code == KeyCode::Escape) {
@@ -200,6 +212,7 @@ class WorkflowScene final : public BaseScene {
     void draw(inkcell::Surface& surface) const override {
         if (layout::render_min_size_notice(surface)) return;
         auto p = layout::page(surface);
+        p.y += model_->routeEntryLift();
         surface.clear(theme::base_bg());
         // No top header — the workflow page is canvas-first; the stage band
         // (name/status/meta) is the only chrome.

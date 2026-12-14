@@ -11,6 +11,7 @@
 #include "src/ui/scenes/relic_scene.hpp"
 #include "src/ui/scenes/tool_scene.hpp"
 #include "src/ui/scenes/workflow_scene.hpp"
+#include "src/ui/scenes/feed_scene.hpp"
 
 namespace cortex::mk3::ui {
 
@@ -49,11 +50,13 @@ inline inkcell::App makeInkcellApp(const InkcellAppConfig &cfg,
         .route("scene.tool", "tool")
         .route("scene.relic", "relic")
         .route("scene.workflow", "workflow")
+        .route("scene.feed", "feed")
         .scene<scenes::MainScene>("main", cfg, bridge, model)
         .scene<scenes::AgentScene>("agent", cfg, bridge, model)
         .scene<scenes::ToolScene>("tool", cfg, bridge, model)
         .scene<scenes::RelicScene>("relic", cfg, bridge, model)
         .scene<scenes::WorkflowScene>("workflow", cfg, bridge, model)
+        .scene<scenes::FeedScene>("feed", cfg, bridge, model)
         .initial_scene(startAtDashboard ? "main" : "agent");
     return app;
 }

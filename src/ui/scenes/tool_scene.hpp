@@ -44,6 +44,25 @@ class ToolScene final : public BaseScene {
     using BaseScene::BaseScene;
     std::string name() const override { return "Tool"; }
 
+    void on_tick(inkcell::Tick t) override {
+        BaseScene::on_tick(t);
+        // Page cycling can land on Tool while already on Tool (same-scene
+        // route): on_enter does not refire, so reload here on path change.
+        if (!model_->activeToolManifestPath.empty() &&
+            loadedPath_ != model_->activeToolManifestPath) {
+            tool_ = ManifestLoader::loadToolManifest(model_->activeToolManifestPath);
+            if (tool_.name.empty())
+                tool_.name = model_->activeToolName;
+            if (model_->activeToolName.empty())
+                model_->activeToolName = tool_.name;
+            params_ = defaultsFromSchema(tool_);
+            formFocus_ = 0;
+            loadedPath_ = model_->activeToolManifestPath;
+            model_->lastToolRun = ShellModel::ToolRunRecord{};
+            histIdx_ = -1;
+        }
+    }
+
     void on_enter() override {
         BaseScene::on_enter();
         // The ShellModel defaults composer.focused=true (chat). Tool page owns
@@ -95,6 +114,12 @@ class ToolScene final : public BaseScene {
             return true;
         }
 
+
+        if (event.ctrl() && event.code == KeyCode::Character &&
+            (event.ch == 'j' || event.ch == 'J' || event.ch == 'k' || event.ch == 'K')) {
+            if (model_->cycleManifestPage((event.ch == 'j' || event.ch == 'J') ? -1 : 1))
+                return true;
+        }
         // Esc: cancel edit → blur modal → hub.
         if (event.code == KeyCode::Escape) {
             if (model_->cmdPalette.open && !model_->cmdPalette.closing) {
@@ -253,6 +278,7 @@ class ToolScene final : public BaseScene {
     void draw(inkcell::Surface& surface) const override {
         if (layout::render_min_size_notice(surface)) return;
         auto page = layout::page(surface);
+        page.y += model_->routeEntryLift();
         surface.clear(theme::base_bg());
 
         const int left = page.x;

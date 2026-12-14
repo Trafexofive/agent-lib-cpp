@@ -317,7 +317,31 @@ struct ShellModel : TimelineStore {
 
     void routeTo(std::string page) {
         activePage = std::move(page);
+        routeAnimStartMs = model::DashboardState::nowMs();
         routeTicks = snapshotMode() ? 0 : 10;
+    }
+
+    // ── Manifest page ring (Ctrl-J/K from chat + dedicated pages) ──
+    struct ManifestPageRef {
+        std::string kind;  // chat | workflow | tool | relic | feed
+        std::string path;  // manifest path (agent.yml for chat)
+        std::string name;
+    };
+    std::vector<ManifestPageRef> manifestPages;
+    std::string manifestPagesForPath;
+    std::string activeFeedManifestPath;
+    int64_t routeAnimStartMs = 0;
+    int routeAnimDir = 1;
+    int routeAnimMs = 160;  // Settings · LOOK route animation (0 = off)
+    void buildManifestPages();
+    bool cycleManifestPage(int dir);
+    int routeEntryLift() const {
+        if (snapshotMode() || routeAnimMs <= 0 || routeAnimStartMs <= 0) return 0;
+        const double t = std::min(
+            1.0, std::max(0.0, static_cast<double>(model::DashboardState::nowMs() - routeAnimStartMs) /
+                                  static_cast<double>(routeAnimMs)));
+        const double ease = 1.0 - std::pow(1.0 - t, 3.0);
+        return static_cast<int>(std::lround((1.0 - ease) * 3.0)) * routeAnimDir;
     }
 
     void tickRoute() {

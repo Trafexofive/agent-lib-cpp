@@ -615,6 +615,13 @@ class AgentScene final : public BaseScene {
                 persistUiPrefs(*model_);
                 return true;
             }
+            // Manifest paging: Ctrl-J/K cycle Chat→Workflows→Tools→Relics→Feeds
+            // of the ACTIVE agent (hub convention: j=prev, k=next). Falls
+            // through to fine scroll when the ring has only Chat.
+            if (event.ch == 'j' || event.ch == 'J' || event.ch == 'k' || event.ch == 'K') {
+                if (model_->cycleManifestPage((event.ch == 'j' || event.ch == 'J') ? -1 : 1))
+                    return true;
+            }
             // Fine scroll when the composer is unfocused. While typing, Ctrl-K/U/W
             // belong to TextArea (kill-line / kill-to-bol / kill-word).
             if (event.ch == 'j' || event.ch == 'J') {
@@ -988,6 +995,7 @@ class AgentScene final : public BaseScene {
         if (layout::render_min_size_notice(surface)) return;
         // Claim bottom inset (page is inset(2)) — footer sits on the glass edge.
         auto p = layout::page(surface);
+        p.y += model_->routeEntryLift();
         {
             auto b = surface.bounds();
             if (p.bottom() < b.bottom()) p.h = b.bottom() - p.y;

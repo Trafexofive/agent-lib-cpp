@@ -50,6 +50,7 @@ struct UiPrefState {
     int fieldIntervalMs = 250;
     int fieldIntensityPct = 100;
     int fieldSpeedPermille = 1000;
+    int routeAnimMs = 160;  // scene-switch entry animation (0 = off)
     // Stick transcript to live edge while the agent streams.
     bool autoFollowLive = true;
     // Hub chrome: zen hides the floating nav pill until nav keys are used.
@@ -292,6 +293,7 @@ inline void loadUiPrefs() {
     shad.fieldIntervalMs = std::max(16, std::min(5000, jsonGetInt(body, "field_interval_ms", 250)));
     shad.fieldIntensityPct = std::max(0, std::min(255, jsonGetInt(body, "field_intensity_pct", 100)));
     shad.fieldSpeedPermille = std::max(100, std::min(4000, jsonGetInt(body, "field_speed_permille", 1000)));
+    shad.routeAnimMs = std::max(0, std::min(1000, jsonGetInt(body, "route_anim_ms", 160)));
     shad.autoFollowLive = jsonGetBool(body, "auto_follow_live", true);
     shad.zenMode = jsonGetBool(body, "zen_mode", false);
     shad.showHeader = jsonGetBool(body, "show_header", true);
@@ -392,6 +394,7 @@ inline void applyUiPrefsToModel(Model& model) {
     gfx::setFieldBucketMs(s.fieldIntervalMs);
     gfx::setFieldIntensityPct(s.fieldIntensityPct);
     gfx::setFieldSpeedPermille(s.fieldSpeedPermille);
+    model.routeAnimMs = s.routeAnimMs;
     model.autoFollowLive = s.autoFollowLive;
     model.zenMode = s.zenMode;
     model.headerVisible = s.showHeader;
@@ -429,6 +432,7 @@ inline void captureUiPrefsFromModel(const Model& model) {
     s.fieldIntervalMs = model.fieldIntervalMs;
     s.fieldIntensityPct = model.fieldIntensityPct;
     s.fieldSpeedPermille = model.fieldSpeedPermille;
+    s.routeAnimMs = model.routeAnimMs;
     s.autoFollowLive = model.autoFollowLive;
     s.zenMode = model.zenMode;
     s.showHeader = model.headerVisible;
@@ -489,6 +493,7 @@ inline std::string serializeUiPrefs(const std::string& themeName,
     root["field_interval_ms"] = s.fieldIntervalMs;
     root["field_intensity_pct"] = s.fieldIntensityPct;
     root["field_speed_permille"] = s.fieldSpeedPermille;
+    root["route_anim_ms"] = s.routeAnimMs;
     root["auto_follow_live"] = s.autoFollowLive;
     root["zen_mode"] = s.zenMode;
     root["show_header"] = s.showHeader;

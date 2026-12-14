@@ -36,6 +36,11 @@ class RelicScene final : public BaseScene {
             "relic · " + (name_.empty() ? "?" : name_) + " · m hub · Esc back";
     }
 
+    void on_tick(inkcell::Tick t) override {
+        BaseScene::on_tick(t);
+        if (path_ != model_->activeRelicManifestPath) reload();
+    }
+
     bool on_key(const inkcell::KeyEvent& event) override {
         using inkcell::KeyCode;
         if (model_->cmdPalette.open && !model_->cmdPalette.closing) {
@@ -52,6 +57,12 @@ class RelicScene final : public BaseScene {
             (event.ch == 'p' || event.ch == 'P')) {
             model_->cmdPalette.toggle(components::hubCommands());
             return true;
+        }
+
+        if (event.ctrl() && event.code == KeyCode::Character &&
+            (event.ch == 'j' || event.ch == 'J' || event.ch == 'k' || event.ch == 'K')) {
+            if (model_->cycleManifestPage((event.ch == 'j' || event.ch == 'J') ? -1 : 1))
+                return true;
         }
         if (event.code == KeyCode::Escape || event.code == KeyCode::Backspace ||
             (event.code == KeyCode::Character &&
@@ -91,6 +102,7 @@ class RelicScene final : public BaseScene {
     void draw(inkcell::Surface& surface) const override {
         if (layout::render_min_size_notice(surface)) return;
         auto p = layout::page(surface);
+        p.y += model_->routeEntryLift();
         surface.clear(theme::base_bg());
         views::topbar(surface, cfg_, *model_, name());
 

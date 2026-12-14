@@ -222,6 +222,18 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
     }
     }
 
+    p.add_enum("LOOK", "look.route_anim", "Route Animation",
+               {"Off", "Snappy", "Smooth"},
+               m.routeAnimMs <= 0 ? std::string("Off")
+               : m.routeAnimMs <= 240 ? std::string("Snappy")
+                                      : std::string("Smooth"))
+        .bind(&m.routeAnimMs)
+        .desc("Scene-switch entry slide duration (page cycling feels)")
+        .on_change([&m](const inkcell::YamlValue& v) {
+            const std::string s = v.as_string();
+            m.routeAnimMs = s == "Off" ? 0 : s == "Smooth" ? 320 : 160;
+        });
+
     // ── CHAT ───────────────────────────────────────────────────────────────
     p.add_bool("CHAT", "chat.thoughts", "Thoughts", m.showThoughts)
         .bind(&m.showThoughts)
