@@ -48,6 +48,26 @@ inline void blit(inkcell::Surface& dest, const CellBuffer& src, int dstX, int ds
     }
 }
 
+// Nearest-neighbour scaled blit (field downscale path): bake small, stretch.
+inline void blitScaled(inkcell::Surface& dest, const CellBuffer& src, int dstX, int dstY,
+                       int dstW, int dstH, inkcell::Rect clip = {}) {
+    if (src.empty() || dstW <= 0 || dstH <= 0) return;
+    if (clip.w <= 0 || clip.h <= 0) clip = dest.bounds();
+    for (int y = 0; y < dstH; ++y) {
+        int dy = dstY + y;
+        if (dy < clip.y || dy >= clip.bottom()) continue;
+        int sy = std::min(src.h - 1, (y * src.h) / dstH);
+        for (int x = 0; x < dstW; ++x) {
+            int dx = dstX + x;
+            if (dx < clip.x || dx >= clip.right()) continue;
+            int sx = std::min(src.w - 1, (x * src.w) / dstW);
+            const CellPx& px = src.at(sx, sy);
+            if (px.alpha == 0) continue;
+            dest.put({dx, dy}, px.glyph.empty() ? " " : px.glyph, px.style);
+        }
+    }
+}
+
 // Tile a smaller sprite across a rect (cached once, blitted many).
 inline void blitTiled(inkcell::Surface& dest, const CellBuffer& tile, inkcell::Rect area,
                       BlitMode mode = BlitMode::Underlay) {

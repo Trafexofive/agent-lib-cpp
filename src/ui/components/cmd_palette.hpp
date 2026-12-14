@@ -369,11 +369,12 @@ inline std::vector<CmdItem> chatCommands() {
 // Palette scrim = field plasma (half-block) + light darken. Not GLSL — real samples.
 inline void drawScrim(inkcell::Surface& s, inkcell::Rect page, float vis) {
     if (vis <= 0.01f) return;
-    gfx::drawFieldBg(s, page, gfx::themeVariantIndex(), gfx::nowSeconds());
+    const float fieldSecs = gfx::nowSeconds();
+    gfx::drawFieldBg(s, page, gfx::themeVariantIndex(), fieldSecs);
     // DedSec grit only when field is on (otherwise solid theme already drawn)
     if (gfx::fieldEnabled()) {
         const auto& grit = gfx::bakeDedSecScrim(page.w, page.h, gfx::themeVariantIndex(),
-                                               gfx::nowSeconds());
+                                               fieldSecs);
         gfx::blit(s, grit, page.x, page.y, gfx::BlitMode::Transparent, page);
     }
     if (vis < 0.9f) {

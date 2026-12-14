@@ -43,6 +43,12 @@ struct UiPrefState {
     // Chat-side field underlay. Inherits shared gfx::activeFieldIndex; this
     // is the on/off gate for the chat surface specifically.
     bool chatFieldEnabled = false;
+    // Field quality/motion (Settings · LOOK). Applied to gfx globals on load.
+    int fieldResolution = 0;      // 0 full · 1 half · 2 quarter
+    int fieldMotion = 0;          // 0 animated · 1 static
+    int fieldIntervalMs = 250;
+    int fieldIntensityPct = 100;
+    int fieldSpeedPermille = 1000;
     // Stick transcript to live edge while the agent streams.
     bool autoFollowLive = true;
     // Hub chrome: zen hides the floating nav pill until nav keys are used.
@@ -279,6 +285,11 @@ inline void loadUiPrefs() {
         shad.chatBodyMode = jsonGetInt(body, "chat_body_mode", 0);
     }
     shad.chatFieldEnabled = jsonGetBool(body, "chat_field_enabled", false);
+    shad.fieldResolution = std::max(0, std::min(2, jsonGetInt(body, "field_resolution", 0)));
+    shad.fieldMotion = std::max(0, std::min(1, jsonGetInt(body, "field_motion", 0)));
+    shad.fieldIntervalMs = std::max(16, std::min(5000, jsonGetInt(body, "field_interval_ms", 250)));
+    shad.fieldIntensityPct = std::max(0, std::min(255, jsonGetInt(body, "field_intensity_pct", 100)));
+    shad.fieldSpeedPermille = std::max(100, std::min(4000, jsonGetInt(body, "field_speed_permille", 1000)));
     shad.autoFollowLive = jsonGetBool(body, "auto_follow_live", true);
     shad.zenMode = jsonGetBool(body, "zen_mode", false);
     shad.showHeader = jsonGetBool(body, "show_header", true);
@@ -368,6 +379,16 @@ inline void applyUiPrefsToModel(Model& model) {
         model.chatBodyMode = b;
     }
     model.chatFieldEnabled = s.chatFieldEnabled;
+    model.fieldResolution = s.fieldResolution;
+    model.fieldMotion = s.fieldMotion;
+    model.fieldIntervalMs = s.fieldIntervalMs;
+    model.fieldIntensityPct = s.fieldIntensityPct;
+    model.fieldSpeedPermille = s.fieldSpeedPermille;
+    gfx::setFieldResolution(s.fieldResolution);
+    gfx::setFieldStatic(s.fieldMotion == 1);
+    gfx::setFieldBucketMs(s.fieldIntervalMs);
+    gfx::setFieldIntensityPct(s.fieldIntensityPct);
+    gfx::setFieldSpeedPermille(s.fieldSpeedPermille);
     model.autoFollowLive = s.autoFollowLive;
     model.zenMode = s.zenMode;
     model.headerVisible = s.showHeader;
@@ -399,6 +420,11 @@ inline void captureUiPrefsFromModel(const Model& model) {
     s.chatFooterPane = static_cast<int>(model.chatFooterPane);
     s.chatBodyMode = model.chatBodyMode;
     s.chatFieldEnabled = model.chatFieldEnabled;
+    s.fieldResolution = model.fieldResolution;
+    s.fieldMotion = model.fieldMotion;
+    s.fieldIntervalMs = model.fieldIntervalMs;
+    s.fieldIntensityPct = model.fieldIntensityPct;
+    s.fieldSpeedPermille = model.fieldSpeedPermille;
     s.autoFollowLive = model.autoFollowLive;
     s.zenMode = model.zenMode;
     s.showHeader = model.headerVisible;
@@ -453,6 +479,11 @@ inline std::string serializeUiPrefs(const std::string& themeName,
     root["chat_footer_pane"] = s.chatFooterPane;
     root["chat_body_mode"] = s.chatBodyMode;
     root["chat_field_enabled"] = s.chatFieldEnabled;
+    root["field_resolution"] = s.fieldResolution;
+    root["field_motion"] = s.fieldMotion;
+    root["field_interval_ms"] = s.fieldIntervalMs;
+    root["field_intensity_pct"] = s.fieldIntensityPct;
+    root["field_speed_permille"] = s.fieldSpeedPermille;
     root["auto_follow_live"] = s.autoFollowLive;
     root["zen_mode"] = s.zenMode;
     root["show_header"] = s.showHeader;

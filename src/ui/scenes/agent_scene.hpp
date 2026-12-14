@@ -1042,6 +1042,9 @@ class AgentScene final : public BaseScene {
         vm.historyFocused = model_->timelineFocus || !model_->composer.focused;
         vm.showThoughts = model_->showThoughts;
         vm.bodyMode = model_->chatBodyMode;
+        vm.fieldEnabled = model_->chatFieldEnabled && gfx::fieldEnabled();
+        vm.fieldVariant = gfx::themeVariantIndex();
+        vm.fieldSeconds = vm.fieldEnabled ? gfx::nowSeconds() : 0.f;
         vm.timelineRows = &model_->activeRows();
         vm.selectedRow = model_->selectedBlock;
         vm.showRaw = model_->showRaw;

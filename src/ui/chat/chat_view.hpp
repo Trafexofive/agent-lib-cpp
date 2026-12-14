@@ -21,6 +21,7 @@
 #include "src/ui/chat/transcript_cache.hpp"
 #include "src/ui/model/timeline_codec.hpp"
 #include "src/ui/theme/cortex_theme.hpp"
+#include "src/ui/gfx/field_raster.hpp"
 #include "src/ui/model/inkcell_commands.hpp"
 
 #include <deque>
@@ -70,6 +71,10 @@ struct ChatSurfaceModel {
     std::string scopeName;  // drilled-in subagent name (empty at root) for header/status scope indicator
     // 0 stream · 1 compact — Ctrl-O cycle
     int bodyMode = 0;
+    // Field underlay (Settings · CHAT field_bg + LOOK field controls).
+    bool fieldEnabled = false;
+    int fieldVariant = 0;
+    float fieldSeconds = 0.f;
     // Structured timeline for compact (not re-parsed display text).
     const std::deque<TimelineRow>* timelineRows = nullptr;
     int selectedRow = -1;
@@ -1322,7 +1327,10 @@ namespace cortex::mk3::ui::chat {
 
 inline void drawChatSurface(inkcell::Surface& surface, inkcell::Rect frame, const ChatSurfaceModel& m,
                             const ChatFooterModel* footer = nullptr) {
-    surface.clear(theme::base_bg());
+    if (m.fieldEnabled)
+        gfx::drawFieldBg(surface, frame, m.fieldVariant, m.fieldSeconds);
+    else
+        surface.clear(theme::base_bg());
     if (frame.w <= 0 || frame.h <= 0) return;
     // Layout (bottom-up): footer(5) · prompt · menu · transcript.
     const int promptH = std::max(1, promptBoxHeight(m, frame.w));

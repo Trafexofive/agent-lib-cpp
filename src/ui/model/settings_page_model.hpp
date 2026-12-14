@@ -132,7 +132,7 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
         p.add_enum("LOOK", "look.shader", "Field Shader", shaderNames,
                    shaderNames[static_cast<size_t>(cur)])
             .enabled_if([]() { return gfx::fieldEnabled(); })
-            .desc("Procedural backdrop rendered behind the hub")
+            .desc("Procedural backdrop rendered behind the hub and chat")
             .on_change([](const inkcell::YamlValue& v) {
                 const std::string want = v.as_string();
                 const auto& all = gfx::fieldShaders();
@@ -142,6 +142,84 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
                         break;
                     }
             });
+    {
+        auto applyField = [](ShellModel& mm) {
+            gfx::setFieldResolution(mm.fieldResolution);
+            gfx::setFieldStatic(mm.fieldMotion == 1);
+            gfx::setFieldBucketMs(mm.fieldIntervalMs);
+            gfx::setFieldIntensityPct(mm.fieldIntensityPct);
+            gfx::setFieldSpeedPermille(mm.fieldSpeedPermille);
+        };
+        p.add_enum("LOOK", "look.field_resolution", "Field Resolution",
+                   {"Full", "Half", "Quarter"},
+                   m.fieldResolution == 2 ? std::string("Quarter")
+                   : m.fieldResolution == 1 ? std::string("Half")
+                                            : std::string("Full"))
+            .bind(&m.fieldResolution)
+            .enabled_if([]() { return gfx::fieldEnabled(); })
+            .desc("Bake resolution for the animated field (Half/Quarter = cheaper)")
+            .on_change([&m, applyField](const inkcell::YamlValue& v) {
+                const std::string s = v.as_string();
+                m.fieldResolution = s == "Quarter" ? 2 : s == "Half" ? 1 : 0;
+                applyField(m);
+            });
+        p.add_enum("LOOK", "look.field_motion", "Field Motion",
+                   {"Animated", "Static"},
+                   m.fieldMotion == 1 ? std::string("Static") : std::string("Animated"))
+            .bind(&m.fieldMotion)
+            .enabled_if([]() { return gfx::fieldEnabled(); })
+            .desc("Static freezes the field on one frame (zero redraw tax)")
+            .on_change([&m, applyField](const inkcell::YamlValue& v) {
+                m.fieldMotion = v.as_string() == "Static" ? 1 : 0;
+                applyField(m);
+            });
+        p.add_enum("LOOK", "look.field_interval", "Field Interval",
+                   {"100ms", "250ms", "500ms", "1000ms"},
+                   m.fieldIntervalMs <= 150 ? std::string("100ms")
+                   : m.fieldIntervalMs <= 375 ? std::string("250ms")
+                   : m.fieldIntervalMs <= 750 ? std::string("500ms")
+                                              : std::string("1000ms"))
+            .bind(&m.fieldIntervalMs)
+            .enabled_if([]() { return gfx::fieldEnabled(); })
+            .desc("Animation bucket duration (lower = smoother, costlier)")
+            .on_change([&m, applyField](const inkcell::YamlValue& v) {
+                const std::string s = v.as_string();
+                m.fieldIntervalMs = s == "100ms" ? 100 : s == "500ms" ? 500
+                                    : s == "1000ms" ? 1000 : 250;
+                applyField(m);
+            });
+        p.add_enum("LOOK", "look.field_intensity", "Field Intensity",
+                   {"50%", "75%", "100%", "150%", "200%"},
+                   m.fieldIntensityPct <= 62 ? std::string("50%")
+                   : m.fieldIntensityPct <= 87 ? std::string("75%")
+                   : m.fieldIntensityPct <= 125 ? std::string("100%")
+                   : m.fieldIntensityPct <= 175 ? std::string("150%")
+                                                : std::string("200%"))
+            .bind(&m.fieldIntensityPct)
+            .enabled_if([]() { return gfx::fieldEnabled(); })
+            .desc("Field brightness multiplier")
+            .on_change([&m, applyField](const inkcell::YamlValue& v) {
+                const std::string s = v.as_string();
+                m.fieldIntensityPct = s == "50%" ? 50 : s == "75%" ? 75
+                                      : s == "150%" ? 150 : s == "200%" ? 200 : 100;
+                applyField(m);
+            });
+        p.add_enum("LOOK", "look.field_speed", "Field Speed",
+                   {"0.5x", "1x", "1.5x", "2x"},
+                   m.fieldSpeedPermille < 750 ? std::string("0.5x")
+                   : m.fieldSpeedPermille < 1250 ? std::string("1x")
+                   : m.fieldSpeedPermille < 1750 ? std::string("1.5x")
+                                                 : std::string("2x"))
+            .bind(&m.fieldSpeedPermille)
+            .enabled_if([]() { return gfx::fieldEnabled(); })
+            .desc("Field animation speed multiplier")
+            .on_change([&m, applyField](const inkcell::YamlValue& v) {
+                const std::string s = v.as_string();
+                m.fieldSpeedPermille = s == "0.5x" ? 500 : s == "1.5x" ? 1500
+                                       : s == "2x" ? 2000 : 1000;
+                applyField(m);
+            });
+    }
     }
 
     // ── CHAT ───────────────────────────────────────────────────────────────

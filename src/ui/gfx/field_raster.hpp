@@ -165,6 +165,39 @@ inline bool fieldEnabled() { return fieldEnabledFlag(); }
 inline void setFieldEnabled(bool on) { fieldEnabledFlag() = on; }
 inline void toggleFieldEnabled() { fieldEnabledFlag() = !fieldEnabledFlag(); }
 
+// ── Field quality/motion knobs (Settings · LOOK, persisted in ui.json) ──
+inline int& fieldResolutionFlag() { static int r = 0; return r; }  // 0 full · 1 half · 2 quarter
+inline int fieldResolution() { return fieldResolutionFlag(); }
+inline void setFieldResolution(int r) { fieldResolutionFlag() = std::max(0, std::min(2, r)); }
+inline int fieldResolutionDivisor() {
+    return fieldResolution() == 2 ? 4 : fieldResolution() == 1 ? 2 : 1;
+}
+inline bool& fieldStaticFlag() { static bool st = false; return st; }
+inline bool fieldStatic() { return fieldStaticFlag(); }
+inline void setFieldStatic(bool v) { fieldStaticFlag() = v; }
+inline bool fieldAnimated() { return !fieldStaticFlag(); }
+inline int& fieldBucketMsFlag() { static int ms = 250; return ms; }
+inline int fieldBucketMs() { return fieldBucketMsFlag(); }
+inline void setFieldBucketMs(int ms) {
+    fieldBucketMsFlag() = std::max(16, std::min(5000, ms));
+}
+inline int& fieldIntensityPctFlag() { static int pct = 100; return pct; }
+inline int fieldIntensityPct() { return fieldIntensityPctFlag(); }
+inline void setFieldIntensityPct(int pct) {
+    fieldIntensityPctFlag() = std::max(0, std::min(300, pct));
+}
+inline int& fieldSpeedPermilleFlag() { static int sp = 1000; return sp; }
+inline int fieldSpeedPermille() { return fieldSpeedPermilleFlag(); }
+inline void setFieldSpeedPermille(int sp) {
+    fieldSpeedPermilleFlag() = std::max(100, std::min(4000, sp));
+}
+// Redraw cadence for animated fields (bucket shortened by speed).
+inline int fieldAnimIntervalMs() {
+    if (fieldStatic()) return 0;
+    int sp = std::max(100, fieldSpeedPermille());
+    return std::max(16, fieldBucketMs() * 1000 / sp);
+}
+
 inline int fieldCount() { return static_cast<int>(fieldShaders().size()); }
 
 inline const FieldShaderInfo& activeField() {
@@ -233,9 +266,9 @@ inline Rgb8 fieldColor(float intensity, int variant, int shaderIdx) {
     return lerpRgb(c, d, (intensity - 0.72f) / 0.28f);
 }
 
-inline Shader makeActiveFieldShader() {
-    const int idx = activeFieldIndex();
-    const auto& info = activeField();
+inline Shader makeFieldShader(int idx) {
+    const auto& all = fieldShaders();
+    const auto& info = all[static_cast<size_t>(std::max(0, std::min(idx, static_cast<int>(all.size()) - 1)))];
     Shader s;
     s.id = std::string("field.") + info.id;
     s.buckets = 12;
@@ -247,8 +280,10 @@ inline Shader makeActiveFieldShader() {
         const float u = (x + 0.5f) / std::max(1, env.w);
         const float v0 = (y * 2 + 0.5f) / std::max(1, env.h * 2);
         const float v1 = (y * 2 + 1.5f) / std::max(1, env.h * 2);
-        float i0 = fn(u, v0, t);
-        float i1 = fn(u, v1, t + 0.12f);
+        // Intensity packed into uniforms bits 8..15 (percent, 100 = unity).
+        const float inten = static_cast<float>((env.uniforms >> 8) & 0xFFu) / 100.f;
+        float i0 = clampf(fn(u, v0, t) * inten, 0.f, 1.f);
+        float i1 = clampf(fn(u, v1, t + 0.12f) * inten, 0.f, 1.f);
         Rgb8 c0 = fieldColor(i0, env.variant, idx);
         Rgb8 c1 = fieldColor(i1, env.variant, idx);
         px.glyph = "▀";
@@ -260,17 +295,48 @@ inline Shader makeActiveFieldShader() {
     return s;
 }
 
+// Descriptors are built once per shader index (no per-frame allocation).
+inline const Shader& fieldShaderDescriptor(int idx) {
+    static const std::vector<Shader> kAll = [] {
+        std::vector<Shader> v;
+        for (int i = 0; i < fieldCount(); ++i) v.push_back(makeFieldShader(i));
+        return v;
+    }();
+    int i = std::max(0, std::min(idx, static_cast<int>(kAll.size()) - 1));
+    return kAll[static_cast<size_t>(i)];
+}
+
+inline const Shader& makeActiveFieldShader() {
+    return fieldShaderDescriptor(activeFieldIndex());
+}
+
+// Bake dimensions quantized (16x8 cells) so menu/prompt height jitter does
+// not thrash the cache with a fresh size every frame.
+inline void quantizedBakeDims(int w, int h, int divisor, int& bw, int& bh) {
+    int sw = std::max(1, (std::max(1, w) + divisor - 1) / divisor);
+    int sh = std::max(1, (std::max(1, h) + divisor - 1) / divisor);
+    bw = ((sw + 15) / 16) * 16;
+    bh = ((sh + 7) / 8) * 8;
+}
+
 inline const CellBuffer& bakeActiveField(int w, int h, int variant, float seconds) {
-    // Rebuild shader descriptor when index changes (id changes → cache miss OK)
-    Shader sh = makeActiveFieldShader();
+    const Shader& sh = makeActiveFieldShader();
+    const int div = fieldResolutionDivisor();
+    int bw = 0, bh = 0;
+    quantizedBakeDims(w, h, div, bw, bh);
+    const float speed = static_cast<float>(fieldSpeedPermille()) / 1000.f;
+    const float eff = fieldStatic() ? 0.f : seconds * speed;
+    const int bucketMs = fieldBucketMs();
     ShaderEnv env;
-    env.w = std::max(1, w);
-    env.h = std::max(1, h);
+    env.w = bw;
+    env.h = bh;
     env.variant = variant;
-    env.t = seconds;
+    env.t = eff;
     env.timeBucket =
-        sh.bucketMs > 0 ? static_cast<int>(seconds * 1000.f / sh.bucketMs) % sh.buckets : 0;
-    env.uniforms = static_cast<uint32_t>(activeFieldIndex());
+        bucketMs > 0 ? static_cast<int>(eff * 1000.f / static_cast<float>(bucketMs)) % sh.buckets : 0;
+    env.uniforms = static_cast<uint32_t>(activeFieldIndex()) |
+                   (static_cast<uint32_t>(std::max(0, std::min(255, fieldIntensityPct()))) << 8) |
+                   (static_cast<uint32_t>(fieldResolution()) << 24);
     return globalShaderCache().getOrBake(sh, env);
 }
 
@@ -281,7 +347,10 @@ inline void drawFieldBg(inkcell::Surface& s, inkcell::Rect area, int variant, fl
         return;
     }
     const auto& frame = bakeActiveField(area.w, area.h, variant, seconds);
-    blit(s, frame, area.x, area.y, BlitMode::Opaque, area);
+    if (fieldResolutionDivisor() > 1)
+        blitScaled(s, frame, area.x, area.y, area.w, area.h, area);
+    else
+        blit(s, frame, area.x, area.y, BlitMode::Opaque, area);
 }
 
 // Borderless panel — fill only, no ─/│ chrome (field shows at edges).

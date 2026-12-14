@@ -200,12 +200,20 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
         if (model->helpVisible && model->helpOpenedAtMs > 0 &&
             model::DashboardState::nowMs() - model->helpOpenedAtMs < 300)
             live = true;
-        if (gfx::fieldEnabled()) {
-            // Wallpaper tax: match the 250ms field bucket. Keys still present immediately.
-            static uint64_t lastFieldMark = 0;
-            if (t.now_ms - lastFieldMark >= 250) {
-                lastFieldMark = t.now_ms;
-                live = true;
+        if (gfx::fieldEnabled() && gfx::fieldAnimated()) {
+            // Wallpaper tax only where a field is actually painted: hub main,
+            // open palette, or chat with its field underlay on. Match the
+            // configured bucket interval (speed-adjusted).
+            const bool fieldVisible =
+                model->cmdPalette.active() || model->activePage == "Dashboard" ||
+                (model->activePage == "Chat" && model->chatFieldEnabled);
+            if (fieldVisible) {
+                static uint64_t lastFieldMark = 0;
+                const uint64_t interval = static_cast<uint64_t>(std::max(16, gfx::fieldAnimIntervalMs()));
+                if (t.now_ms - lastFieldMark >= interval) {
+                    lastFieldMark = t.now_ms;
+                    live = true;
+                }
             }
         }
         // Zen auto-hide is time-driven, so the retraction must be able to

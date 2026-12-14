@@ -105,6 +105,11 @@ struct ShellModel : TimelineStore {
     // surface stays crisp unless the operator opts in. Hub field on/off is
     // shared via gfx:: and this is the chat-side gate.
     bool chatFieldEnabled = false;
+    int fieldResolution = 0;      // 0 full · 1 half · 2 quarter
+    int fieldMotion = 0;          // 0 animated · 1 static
+    int fieldIntervalMs = 250;
+    int fieldIntensityPct = 100;
+    int fieldSpeedPermille = 1000;
     // When true, streaming keeps selection/scroll on the live edge.
     bool autoFollowLive = true;
     // Hub chrome prefs (Settings · CHROME).
