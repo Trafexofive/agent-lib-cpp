@@ -203,6 +203,26 @@ sc_settings_audit() {
   stop
 }
 
+sc_chatcompletion() {
+  start completion "-m default"
+  # Agent chat -> live slash menu. Up/Down must cycle options, not
+  # fall through to prompt history; Enter must commit the selected command.
+  sleep 2
+  tmux send-keys -t qa '/'; sleep 0.4; tmux send-keys -t qa 'c'; sleep 0.8; shot 66-slash-menu
+  check_present chat-completion '/cancel|/clear|/commands' "$OUT/66-slash-menu.txt" "slash completion menu renders"
+  tmux send-keys -t qa Down; sleep 0.5; shot 67-slash-down
+  check_present chat-completion '/clear|/commands' "$OUT/67-slash-down.txt" "Down cycles slash options"
+  tmux send-keys -t qa Up; sleep 0.5; shot 68-slash-up
+  check_present chat-completion '/cancel' "$OUT/68-slash-up.txt" "Up cycles slash options"
+  tmux send-keys -t qa Enter; sleep 0.8; shot 69-slash-commit
+  if grep -qE '› /' "$OUT/69-slash-commit.txt"; then
+    note "FAIL  chat-completion  Enter left raw slash text (skip/commit bug)"; fails=$((fails+1))
+  else
+    note "ok    chat-completion  Enter commits selected slash command"
+  fi
+  stop
+}
+
 sc_chatpowers() {
   # Resumes the operator DeepSearch session read-mostly: back it up so pop/test
   # turns never persist damage into it.
@@ -235,7 +255,7 @@ sc_chatpowers() {
 }
 
 ran=0
-for sc in ${@:-hub-tour help nested sessions header settings-audit chatpowers}; do
+for sc in ${@:-hub-tour help nested sessions header settings-audit chatcompletion chatpowers}; do
   case "$sc" in
     hub-tour) sc_hub_tour ;;
     help) sc_help ;;
@@ -243,6 +263,7 @@ for sc in ${@:-hub-tour help nested sessions header settings-audit chatpowers}; 
     sessions) sc_sessions ;;
     header) sc_header ;;
     settings-audit) sc_settings_audit ;;
+    chatcompletion) sc_chatcompletion ;;
     chatpowers) sc_chatpowers ;;
     *) note "unknown scenario: $sc"; fails=$((fails+1)) ;;
   esac

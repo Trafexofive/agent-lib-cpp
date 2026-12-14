@@ -326,6 +326,26 @@ inline void initSettingsPage(inkcell::widgets::SettingsPage& p, ShellModel& m) {
     p.add_action("ACTIONS", "action.save", "Save Preferences", "Save",
                  [&m]() { persistUiPrefs(m); })
         .desc("Write the current UI state to disk now");
+    p.add_path("DEV", "dev.frame_log", "Frame Log Path", m.devFrameLogPath)
+        .bind(&m.devFrameLogPath)
+        .desc("Per-frame draw log file (live; empty = off)")
+        .on_change([](const inkcell::YamlValue& v) {
+            const std::string s = v.as_string();
+            if (s.empty())
+                ::unsetenv("CORTEX_FRAME_LOG");
+            else
+                ::setenv("CORTEX_FRAME_LOG", s.c_str(), 1);
+        });
+    p.add_path("DEV", "dev.key_log", "Key Log Path", m.devKeyLogPath)
+        .bind(&m.devKeyLogPath)
+        .desc("Key-event trace file (live; empty = off)")
+        .on_change([](const inkcell::YamlValue& v) {
+            const std::string s = v.as_string();
+            if (s.empty())
+                ::unsetenv("CORTEX_KEYLOG");
+            else
+                ::setenv("CORTEX_KEYLOG", s.c_str(), 1);
+        });
     p.add_bool("DEV", "dev.mode", "Dev Mode", m.uiDevMode)
         .bind(&m.uiDevMode)
         .desc("Frame stats in the app bar and debug commands in the palette");

@@ -156,9 +156,9 @@ inline void installCoalescedTick(inkcell::App& app, AgentBridge& bridge,
     app.engine().on_frame_end([model](const inkcell::FrameStats& fs) {
         // CORTEX_FRAME_LOG=/tmp/f.log appends one line per presented frame so
         // per-section draw cost can be attributed without a profiler.
-        static const char* logPath = std::getenv("CORTEX_FRAME_LOG");
+        const char* logPath = std::getenv("CORTEX_FRAME_LOG");
         static const int logMinMs = [] { const char* e = std::getenv("CORTEX_FRAME_LOG_MS"); return e ? std::atoi(e) : 4; }();
-        if (logPath && fs.frame_ms >= logMinMs) {
+        if (logPath && logPath[0] && fs.frame_ms >= logMinMs) {
             if (FILE* f = std::fopen(logPath, "a")) {
                 std::fprintf(f, "%d ms draw=%d fps=%.0f  section=%s%c", fs.frame_ms, fs.draw_ms, fs.fps,
                              model::dashboardSectionName(model->dashboard.section), 10);
