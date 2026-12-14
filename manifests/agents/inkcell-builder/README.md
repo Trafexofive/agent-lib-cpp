@@ -17,8 +17,10 @@ framework bugs in the process.
 | Manifest | `agent.yml` | deepseek-v4.1-flash primary, muse-ember fallback; full tool surface incl. shared tmux `term` tool for live TUI verification |
 | Grounding | `system.md` | repo map, architecture rules (framework vs product, locked store, CLI=TUI headless, mouse-in-on_mouse), build/test/commit discipline, current-state snapshot |
 | Persona | `persona.md` | evidence-first, atomic tranches, honest commits, no slop |
-| Skill | `skills/inkcell-gates/SKILL.md` | ship checklist: gates, both-binaries deploy + hash check, tmux scratch-store verification |
+| Skill | `manifests/agents/inkcell-builder/skills/inkcell-gates/SKILL.md` | ship checklist: gates, both-binaries deploy + hash check, tmux scratch-store verification |
 | Imported skill | `inkcell` (shared `manifests/skills/`) | framework masterclass (API, runtime, widgets, Cortex boundary) |
+| Prompt module | `prompts/review-tranche.md` | severity-ticket review format (evidence rules, final-response contract) |
+| Workflow | `workflows/ship-tranche.yml` | gate spine: pulse → make test → warning-budget → reviewer diff pass |
 
 Single-agent by design (no worker split): the work is seat-of-the-
 pants builder flow in one tree, and the tmux `term` tool gives the

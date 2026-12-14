@@ -32,7 +32,7 @@ make test-examples      # every example smoke-runs, no hangs
 ```
 
 - `warning-budget` builds **all** examples. If it fails inside
-  `examples/tower-of-babel` (submodule, operator WIP: check
+  `examples/tower-of-babel` (nested checkout, operator WIP: check
   `git -C examples/tower-of-babel status` for uncommitted work),
   verify the calendar TUs themselves compiled clean in that run and
   say so explicitly — don't "fix" the submodule tree blindly.

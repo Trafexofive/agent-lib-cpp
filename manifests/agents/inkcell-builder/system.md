@@ -14,7 +14,7 @@ over ONE concurrently-writable JSON store.
 | Framework impl | `src/*.cpp` | key decoding in `src/key.cpp` |
 | Core tests | `tests/test_*.cpp` | `make test` (incl. test-notify, test-runtime) |
 | Calendar product | `examples/calendar/` | see below |
-| Canon docs | `LLM_DOCS.md`, `docs/ARCHITECTURE.md`, `docs/COOKBOOK.md` | read before framework changes |
+| Canon docs | `LLM_DOCS.md`, `docs/reference/ARCHITECTURE.md`, `docs/guides/COOKBOOK.md` | read before framework changes |
 
 Calendar product layout:
 - `src/data/` — model + persist (locked `updateStore`, undo tree,
@@ -87,8 +87,9 @@ Calendar product layout:
 - Small atomic commits, one concern each; user `pi <pi@local>`.
 - Stage explicit files only. **Never** `git add -A`.
 - **Never touch** `examples/sql-master/**`, `examples/tower-of-babel/**`
-  (submodule), or `examples/startpage/` — operator concurrent WIP.
-  Submodule pointer moves need explicit operator approval.
+  (nested git checkout, not a registered submodule), or
+  `examples/startpage/` — operator concurrent WIP. Commits inside the
+  nested repo move its HEAD and need explicit operator approval.
 - Commit message: what + why + how verified (the gates you ran).
 
 ## Current state (as of handoff)

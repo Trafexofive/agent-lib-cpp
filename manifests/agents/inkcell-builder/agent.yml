@@ -37,6 +37,7 @@ context:
 runtime:
   max_iterations: 400
   mode: normal
+  completion_policy: promote
   action_timeout_sec: 300
   subagents:
     persistence: session
@@ -93,6 +94,10 @@ import:
   feeds:
     - working_directory
   agents: []
+  workflows:
+    - ./workflows/ship-tranche.yml
+  files:
+    - ./prompts/review-tranche.md
   skills:
     - ../../skills/inkcell/SKILL.md
     - ./skills/inkcell-gates/SKILL.md
