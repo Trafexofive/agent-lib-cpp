@@ -500,7 +500,42 @@ inline bool drawCmdPalette(inkcell::Surface& s, inkcell::Rect page, CmdPalette& 
         if (sel) lab.bold = true;
         if (!sel && local < 0.65f) lab.dim = true;
         int lx = box.x + 3 + slide;
-        s.text({lx, rowY}, inkcell::text::truncate(it.label, box.w / 2), lab);
+        // Label with query-match highlighting (subsequence positions bold cyan).
+        {
+            std::string shown = inkcell::text::truncate(it.label, box.w / 2);
+            if (pal.query.empty()) {
+                s.text({lx, rowY}, shown, lab);
+            } else {
+                std::string ql = pal.query;
+                for (char& c : ql) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                std::string low = shown;
+                for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                std::vector<bool> hit(shown.size(), false);
+                size_t qi = 0;
+                for (size_t i = 0; i < low.size() && qi < ql.size(); ++i) {
+                    if (low[i] == ql[qi]) {
+                        hit[i] = true;
+                        ++qi;
+                    }
+                }
+                if (qi < ql.size()) {
+                    s.text({lx, rowY}, shown, lab);
+                } else {
+                    auto hl = theme::cyan().with_bg(rowBg.bg);
+                    hl.bold = true;
+                    int cx = lx;
+                    size_t i = 0;
+                    while (i < shown.size()) {
+                        bool on = hit[i];
+                        size_t j = i;
+                        while (j < shown.size() && hit[j] == on) ++j;
+                        s.text({cx, rowY}, shown.substr(i, j - i), on ? hl : lab);
+                        cx += static_cast<int>(inkcell::text::display_width(shown.substr(i, j - i)));
+                        i = j;
+                    }
+                }
+            }
+        }
 
         // Right: bind only (hint is redundant with label for most) — show hint if no keys
         std::string right = !it.keys.empty() ? it.keys : it.hint;

@@ -63,7 +63,8 @@ elif action == "send":
     if not exists():
         emit(False, error=f"no such session: {sess}")
     text = str(d.get("text", ""))
-    if not text and not d.get("enter", True):
+    _keys0 = d.get("keys") or []
+    if not text and not _keys0 and not d.get("enter", True):
         emit(False, error="text required for send")
     args = ["send-keys", "-t", sess, "-l", text] if text else ["send-keys", "-t", sess]
     if text:
@@ -74,6 +75,15 @@ elif action == "send":
         r = tmux("send-keys", "-t", sess, "Enter")
         if r.returncode != 0:
             emit(False, error=f"send Enter failed: {r.stderr.strip()}")
+    keys = d.get("keys") or []
+    if isinstance(keys, list):
+        for k in keys:
+            k = str(k).strip()
+            if not k:
+                continue
+            r = tmux("send-keys", "-t", sess, k)
+            if r.returncode != 0:
+                emit(False, error=f"send key {k!r} failed: {r.stderr.strip()}")
     emit(True, f"sent to {sess}: {text[:120]!r}", session=sess)
 
 elif action == "capture":

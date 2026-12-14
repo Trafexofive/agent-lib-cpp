@@ -30,6 +30,10 @@ input_schema:
     text:
       type: string
       description: "send: text/keys to send (literal)"
+    keys:
+      type: array
+      items: {type: string}
+      description: "send: named tmux keys after text (e.g. [C-c], [Escape], [q] without Enter)"
     enter:
       type: boolean
       description: "send: press Enter after text (default true)"
