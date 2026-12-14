@@ -874,6 +874,10 @@ class AgentScene final : public BaseScene {
         // when there is more than one line; only edge lines fall through to
         // prompt history (pi-like). Single-line keeps history on every Up/Down.
         if (event.code == KeyCode::ArrowUp) {
+            if (!model_->tabMatches.empty()) {  // menu open → cycle options
+                completeSlashCommand(/*reverse=*/true, /*fromArrows=*/true);
+                return true;
+            }
             model_->clearTabCompletion();
             auto [line, col] = model_->composer.cursor_line_col();
             (void)col;
@@ -886,6 +890,10 @@ class AgentScene final : public BaseScene {
             return true;
         }
         if (event.code == KeyCode::ArrowDown) {
+            if (!model_->tabMatches.empty()) {
+                completeSlashCommand(/*reverse=*/false, /*fromArrows=*/true);
+                return true;
+            }
             model_->clearTabCompletion();
             auto [line, col] = model_->composer.cursor_line_col();
             (void)col;
@@ -908,6 +916,12 @@ class AgentScene final : public BaseScene {
             if (event.shift() || event.ctrl()) {
                 // Newline path — TextArea inserts '\n' on Enter.
                 return model_->composer.handle_key(event);
+            }
+            if (!model_->tabMatches.empty() && model_->tabMatchIndex >= 0 &&
+                model_->tabMatchIndex < static_cast<int>(model_->tabMatches.size())) {
+                const std::string& pick = model_->tabMatches[static_cast<size_t>(model_->tabMatchIndex)];
+                model_->composer.value = pick;
+                model_->composer.cursor = static_cast<int>(pick.size());
             }
             if (runSlashCommand()) return true;
             if (chat::runBangCommand(*model_, model_->composer.value)) return true;
@@ -948,7 +962,22 @@ class AgentScene final : public BaseScene {
             }
             return ok;
         }
-        if (model_->composer.handle_key(event)) return true;
+        if (model_->composer.handle_key(event)) {
+            // Live slash menu: typing '/' opens filtered candidates (pi-style);
+            // leaving the command token closes it.
+            const std::string& v = model_->composer.value;
+            if (!v.empty() && v[0] == '/' &&
+                (v.find(' ') == std::string::npos ||
+                 model_->composer.cursor <= static_cast<int>(v.find(' ')))) {
+                std::string prefix = v.substr(0, v.find(' '));
+                model_->tabMatches = chat::completeChatCommand(prefix, slashDevMode());
+                model_->tabStem = prefix;
+                model_->tabMatchIndex = model_->tabMatches.empty() ? -1 : 0;
+            } else if (!model_->tabMatches.empty()) {
+                model_->clearTabCompletion();
+            }
+            return true;
+        }
         return false;
     }
 
@@ -2025,7 +2054,7 @@ class AgentScene final : public BaseScene {
     //  2) if already at LCP (or single match) → cycle matches
     //  3) Shift-Tab cycles backwards
     //  4) unique match gets a trailing space
-    void completeSlashCommand(bool reverse) {
+    void completeSlashCommand(bool reverse, bool fromArrows = false) {
         std::string value = model_->composer.value;
         if (value.empty()) {
             value = "/";
@@ -2058,7 +2087,7 @@ class AgentScene final : public BaseScene {
         if (matches.size() == 1) {
             model_->composer.value = matches.front() + " ";
             model_->composer.cursor = static_cast<int>(model_->composer.value.size());
-            model_->clearTabCompletion();  // menu disappears after unique resolve
+            if (!fromArrows) model_->clearTabCompletion();  // unique resolve closes menu (Tab path)
             return;
         }
 
