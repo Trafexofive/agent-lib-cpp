@@ -421,44 +421,48 @@ inline void refreshCachedUiNames() {
 inline std::string serializeUiPrefs(const std::string& themeName,
                                     const std::string& shaderId) {
     const auto& s = uiPrefShadow();
-    std::ostringstream oss;
-    oss << "{\n"
-        << "  \"ui_schema_version\": 1,\n"
-        << "  \"theme\": \"" << themeName << "\",\n"
-        << "  \"shader\": \"" << shaderId << "\",\n"
-        << "  \"shader_enabled\": " << (gfx::fieldEnabled() ? "true" : "false") << ",\n"
-        << "  \"show_thoughts\": " << (s.showThoughts ? "true" : "false") << ",\n"
-        << "  \"truncate_bodies\": " << (s.truncateBodies ? "true" : "false") << ",\n"
-        << "  \"show_raw\": " << (s.showRaw ? "true" : "false") << ",\n"
-        << "  \"input_body_fmt\": \"" << s.inputBodyFmt << "\",\n"
-        << "  \"output_body_fmt\": \"" << s.outputBodyFmt << "\",\n"
-        << "  \"chat_footer_pane\": " << s.chatFooterPane << ",\n"
-        << "  \"chat_body_mode\": " << s.chatBodyMode << ",\n"
-        << "  \"chat_field_enabled\": " << (s.chatFieldEnabled ? "true" : "false") << ",\n"
-        << "  \"auto_follow_live\": " << (s.autoFollowLive ? "true" : "false") << ",\n"
-        << "  \"zen_mode\": " << (s.zenMode ? "true" : "false") << ",\n"
-        << "  \"show_header\": " << (s.showHeader ? "true" : "false") << ",\n"
-        << "  \"start_section\": " << s.startSection << ",\n"
-        << "  \"nav_pill_enabled\": " << (s.navPillEnabled ? "true" : "false") << ",\n"
-        << "  \"nav_pill_hide_ms\": " << s.navPillHideMs << ",\n"
-        << "  \"session_cwd\": \"" << s.sessionCwd << "\",\n"
-        << "  \"remember_last_cwd\": " << (s.rememberLastCwd ? "true" : "false") << ",\n"
-        << "  \"keep_live_on_cwd_change\": " << (s.keepLiveOnCwdChange ? "true" : "false") << ",\n"
-        << "  \"global_sessions\": " << (s.globalSessions ? "true" : "false") << ",\n"
-        << "  \"ui_dev_mode\": " << (s.uiDevMode ? "true" : "false") << ",\n"
-        << "  \"cursor_session_id\": \"" << s.cursorSessionId << "\",\n"
-        << "  \"session_filter\": \"" << s.sessionFilter << "\",\n"
-        << "  \"show_sub_sessions\": " << (s.showSubSessions ? "true" : "false") << ",\n"
-        << "  \"wf_cams\": \"";
+    // Proper JSON via jsoncpp writer — hand-rolled string concatenation
+    // let control bytes (\x1e/\x1f wf_cams separators) corrupt the file
+    // into invalid JSON other tools reject.
+    Json::Value root(Json::objectValue);
+    root["ui_schema_version"] = 1;
+    root["theme"] = themeName;
+    root["shader"] = shaderId;
+    root["shader_enabled"] = gfx::fieldEnabled();
+    root["show_thoughts"] = s.showThoughts;
+    root["truncate_bodies"] = s.truncateBodies;
+    root["show_raw"] = s.showRaw;
+    root["input_body_fmt"] = s.inputBodyFmt;
+    root["output_body_fmt"] = s.outputBodyFmt;
+    root["chat_footer_pane"] = s.chatFooterPane;
+    root["chat_body_mode"] = s.chatBodyMode;
+    root["chat_field_enabled"] = s.chatFieldEnabled;
+    root["auto_follow_live"] = s.autoFollowLive;
+    root["zen_mode"] = s.zenMode;
+    root["show_header"] = s.showHeader;
+    root["start_section"] = s.startSection;
+    root["nav_pill_enabled"] = s.navPillEnabled;
+    root["nav_pill_hide_ms"] = s.navPillHideMs;
+    root["session_cwd"] = s.sessionCwd;
+    root["remember_last_cwd"] = s.rememberLastCwd;
+    root["keep_live_on_cwd_change"] = s.keepLiveOnCwdChange;
+    root["global_sessions"] = s.globalSessions;
+    root["ui_dev_mode"] = s.uiDevMode;
+    root["cursor_session_id"] = s.cursorSessionId;
+    root["session_filter"] = s.sessionFilter;
+    root["show_sub_sessions"] = s.showSubSessions;
+    std::string wf;
     for (size_t i = 0; i < s.wfCams.size(); ++i) {
         const auto& c = s.wfCams[i];
-        if (i) oss << "\x1e";
-        oss << c.path << "\x1f" << c.zoomX100 << "\x1f" << c.x << "\x1f" << c.y << "\x1f"
-            << c.focus;
+        if (i) wf += '\x1e';
+        wf += c.path + '\x1f' + std::to_string(c.zoomX100) + '\x1f' +
+              std::to_string(c.x) + '\x1f' + std::to_string(c.y) + '\x1f' +
+              std::to_string(c.focus);
     }
-    oss << "\"\n"
-        << "}\n";
-    return oss.str();
+    root["wf_cams"] = wf;
+    Json::StreamWriterBuilder wb;
+    wb["indentation"] = "  ";
+    return Json::writeString(wb, root);
 }
 
 // Normal save: call gfx/theme (statics alive here), cache names, write.
