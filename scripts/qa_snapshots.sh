@@ -227,6 +227,30 @@ sc_chatcompletion() {
   stop
 }
 
+sc_chatstream() {
+  start stream "-m default --model muse-ember-1.1-free"
+  # Live paint: long-form answer must appear incrementally, not pop at end.
+  tmux send-keys -t qa 'Write a numbered list from 1 to 30, each line: item N - one short fact about tailscale. No preamble.'; tmux send-keys -t qa Enter
+  local seen="" i
+  for i in $(seq 1 24); do
+    sleep 5; shot "7${i}-stream-poll"
+    if grep -q 'item 30' "$OUT/7${i}-stream-poll.txt" 2>/dev/null; then seen="$i"; break; fi
+  done
+  if [[ -n "$seen" ]]; then
+    note "ok    chat-stream  long answer painted (item 30 by poll $seen)"
+  else
+    note "FAIL  chat-stream  item 30 never painted"; fails=$((fails+1))
+  fi
+  # Growth evidence: an intermediate capture must show partial items.
+  if grep -lq 'item 5' "$OUT"/7*-stream-poll.txt 2>/dev/null; then
+    note "ok    chat-stream  intermediate items painted live"
+  else
+    note "FAIL  chat-stream  no intermediate paint captured"; fails=$((fails+1))
+  fi
+  check_present chat-stream 'turn 1/100' "$OUT/7${i}-stream-poll.txt" "turn completed"
+  stop
+}
+
 sc_chatpowers() {
   # Resumes the operator DeepSearch session read-mostly: back it up so pop/test
   # turns never persist damage into it.
@@ -259,7 +283,7 @@ sc_chatpowers() {
 }
 
 ran=0
-for sc in ${@:-hub-tour help nested sessions header settings-audit chatcompletion chatpowers}; do
+for sc in ${@:-hub-tour help nested sessions header settings-audit chatcompletion chatstream chatpowers}; do
   case "$sc" in
     hub-tour) sc_hub_tour ;;
     help) sc_help ;;
@@ -268,6 +292,7 @@ for sc in ${@:-hub-tour help nested sessions header settings-audit chatcompletio
     header) sc_header ;;
     settings-audit) sc_settings_audit ;;
     chatcompletion) sc_chatcompletion ;;
+    chatstream) sc_chatstream ;;
     chatpowers) sc_chatpowers ;;
     *) note "unknown scenario: $sc"; fails=$((fails+1)) ;;
   esac

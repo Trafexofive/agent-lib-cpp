@@ -261,6 +261,8 @@ inline bool ShellModel::projectOneRow(const TimelineRow& row, int ri, int& focus
                 if (!chips.empty()) label += "  ·  " + chips;
             }
             if (row.drillable) label += "  ↳";
+            if (!row.actionId.empty() && pendingActionIds.count(row.actionId))
+                label += "  ·  running";
             break;
         }
         case TimelineKind::Result: {
