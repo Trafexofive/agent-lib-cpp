@@ -15,7 +15,7 @@ cognitive_engine:
   # fallback paid only when free is dead — avoid default 402 burn
   fallback:
     provider: opencode-go
-    model: deepseek-v4.1-flash
+    model: muse-ember-1.1-free
 
 context:
   harness: ../../../harness/default.md
