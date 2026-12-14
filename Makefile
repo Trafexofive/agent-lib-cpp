@@ -340,6 +340,21 @@ $(DELEG_TEST_BIN): $(OBJS) $(DELEG_TEST_OBJ)
 test-delegate: $(DELEG_TEST_BIN)
 	./$(DELEG_TEST_BIN)
 
+# ── Prompt-history per-workspace tests ──
+PHIST_TEST_SRC := src/testing/prompt_history_test.cpp
+PHIST_TEST_OBJ := $(BUILD_DIR)/testing/prompt_history_test.o
+PHIST_TEST_BIN := $(BUILD_DIR)/prompt-history-test
+
+$(PHIST_TEST_OBJ): $(PHIST_TEST_SRC)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(PHIST_TEST_BIN): $(OBJS) $(PHIST_TEST_OBJ)
+	$(CXX) $(filter-out $(BUILD_DIR)/main.o,$(OBJS)) $(PHIST_TEST_OBJ) -o $@ $(LDFLAGS)
+
+test-prompt-history: $(PHIST_TEST_BIN)
+	./$(PHIST_TEST_BIN)
+
 # ── Session round-trip tests (AC14/04/17/18) ──
 SESS_TEST_SRC := src/testing/session_test.cpp
 SESS_TEST_OBJ := $(BUILD_DIR)/testing/session_test.o
