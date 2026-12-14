@@ -15,6 +15,7 @@ Last updated: 2026-08-03
 |------|------|------|
 | **coder** | `agents/coder/` | **PROD daily-driver — design/architecture owner** |
 | **coder-worker** | `agents/coder-worker/` | Implementation unit (writes); child of coder |
+| **inkcell-builder** | `agents/inkcell-builder/` | **inkcell framework + calendar product builder** (hands-on, tmux-verified tranches) |
 | default | `agents/default/` | General agent |
 | brainstormer | `agents/brainstormer/` | Ideation |
 | agent-expert | `agents/agent-expert/` | Manifest authoring (experimental) |
