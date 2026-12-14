@@ -9,7 +9,7 @@ tags: [agent, launchable, prod]
 cognitive_engine:
   primary:
     provider: opencode-go
-    model: deepseek-v4.1-flash
+    model: muse-ember-1.1-free
     parameters:
       temperature: 0.80
       max_tokens: 65536
