@@ -395,6 +395,9 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
         const bool la = !liveId.empty() && sa.id == liveId;
         const bool lb = !liveId.empty() && sb.id == liveId;
         if (la != lb) return la;
+        const bool fa = dash.favoriteSessionIds.count(sa.id);
+        const bool fb = dash.favoriteSessionIds.count(sb.id);
+        if (fa != fb) return fa;
         return sa.updated > sb.updated;
     };
     std::stable_sort(roots.begin(), roots.end(), byLiveRecency);
@@ -493,6 +496,8 @@ inline void MainScene::drawSessions(inkcell::Surface& surface, inkcell::Rect fra
             surface.text({agentX, y},
                          inkcell::text::truncate(nonempty(s.agentName, "?"), std::max(3, agentW - (s.isSubagent() ? 2 : 0))), st);
             std::string title = armedRow ? "(new \u00b7 armed)" : label;
+            if (!armedRow && dash.favoriteSessionIds.count(s.id))
+                title = "★ " + title;
             if (active && liveTurn) title += "  \u00b7 live";
             const int titleX = xTitle + (s.isSubagent() ? 2 : 0);
             surface.text({titleX, y}, inkcell::text::truncate(title, std::max(4, titleW - (s.isSubagent() ? 2 : 0))),

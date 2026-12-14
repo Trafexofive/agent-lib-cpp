@@ -111,6 +111,7 @@ struct DashboardState {
     // Sessions page: hide sub-agent sessions by default; toggle with u.
     // Persisted in ui.json (show_sub_sessions).
     bool showSubSessions = true;
+    std::set<std::string> favoriteSessionIds;  // starred: pinned above recency
     // Selection-move animation clock (bg highlight ease, 120ms).
     int64_t selAnimStartMs = 0;
     int selAnimKey = -1;
@@ -517,6 +518,9 @@ struct DashboardState {
             for (size_t i = 0; i < sessions.size(); ++i)
                 if (!sessions[i].isSubagent()) roots.push_back(i);
             auto byUpdated = [&](size_t a, size_t b) {
+                const bool fa = favoriteSessionIds.count(sessions[a].id);
+                const bool fb = favoriteSessionIds.count(sessions[b].id);
+                if (fa != fb) return fa;
                 return sessions[a].updated > sessions[b].updated;
             };
             std::stable_sort(roots.begin(), roots.end(), byUpdated);

@@ -555,6 +555,21 @@ inline bool MainScene::on_key(const inkcell::KeyEvent& event) {
                     persistUiPrefs(*model_);
                 }
                 return true;
+            case '*':
+                // Sessions: star/unstar favorite (pinned first; persisted).
+                if (dash.section == model::DashboardSection::Sessions) {
+                    if (const auto* sel = dash.selectedSession()) {
+                        const std::string id = sel->id;
+                        auto& favs = dash.favoriteSessionIds;
+                        const bool now = favs.count(id) == 0;
+                        if (now) favs.insert(id); else favs.erase(id);
+                        dash.pendingSessionCursorId = id;
+                        dash.refreshSessions();
+                        dash.flashNotice(now ? "starred session" : "unstarred session");
+                        persistUiPrefs(*model_);
+                    }
+                }
+                return true;
             case 'e':
             case 'E':
                 // Settings editing is the widget's (Working Directory row).

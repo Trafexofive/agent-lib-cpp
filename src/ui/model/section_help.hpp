@@ -76,6 +76,7 @@ inline inkcell::CommandRegistry sectionHelpRegistry(DashboardSection section) {
             addHelp(reg, "THIS VIEW", "e", "Export", "write the session out");
             addHelp(reg, "THIS VIEW", "k", "Kill live", "stop the running turn");
             addHelp(reg, "THIS VIEW", "u", "Sub-sessions", "toggle sub-agent sessions (nested under parents)");
+            addHelp(reg, "THIS VIEW", "*", "Favorite", "star session (pinned first)");
             addHelp(reg, "THIS VIEW", "/", "Filter", "type to narrow the list");
             break;
         case DashboardSection::Manifests:

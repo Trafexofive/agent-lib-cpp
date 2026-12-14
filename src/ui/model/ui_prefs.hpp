@@ -81,6 +81,7 @@ struct UiPrefState {
     // Keyed by id (ordering is live-first and shifts between launches).
     std::string cursorSessionId;
     std::string sessionFilter;
+    std::vector<std::string> favoriteSessionIds;  // starred sessions (pinned first)
     bool showSubSessions = true;
 };
 
@@ -295,6 +296,19 @@ inline void loadUiPrefs() {
     shad.cursorSessionId = jsonGetString(body, "cursor_session_id");
     shad.sessionFilter = jsonGetString(body, "session_filter");
     shad.showSubSessions = jsonGetBool(body, "show_sub_sessions", true);
+    {
+        shad.favoriteSessionIds.clear();
+        std::string raw = jsonGetString(body, "favorite_sessions");
+        size_t f0 = 0;
+        while (f0 <= raw.size()) {
+            size_t f1 = raw.find('\x1f', f0);
+            if (f1 == std::string::npos) f1 = raw.size();
+            std::string id = raw.substr(f0, f1 - f0);
+            if (!id.empty()) shad.favoriteSessionIds.push_back(id);
+            if (f1 == raw.size()) break;
+            f0 = f1 + 1;
+        }
+    }
     // wf_cams: entries split by 0x1e, fields by 0x1f (control chars never
     // appear in manifest paths). path|zoomX100|x|y|focus.
     {
@@ -371,6 +385,7 @@ inline void applyUiPrefsToModel(Model& model) {
     model.dashboard.pendingSessionCursorId = s.cursorSessionId;
     if (!s.sessionFilter.empty()) model.dashboard.searchQuery = s.sessionFilter;
     model.dashboard.showSubSessions = s.showSubSessions;
+    model.dashboard.favoriteSessionIds.insert(s.favoriteSessionIds.begin(), s.favoriteSessionIds.end());
 }
 
 template <typename Model>
@@ -403,6 +418,7 @@ inline void captureUiPrefsFromModel(const Model& model) {
             dash.sessionIndex < static_cast<int>(dash.sessions.size()))
             s.cursorSessionId = dash.sessions[static_cast<size_t>(dash.sessionIndex)].id;
         s.sessionFilter = dash.searchQuery;
+        s.favoriteSessionIds.assign(dash.favoriteSessionIds.begin(), dash.favoriteSessionIds.end());
         s.showSubSessions = dash.showSubSessions;
     }
 }
@@ -451,6 +467,14 @@ inline std::string serializeUiPrefs(const std::string& themeName,
     root["cursor_session_id"] = s.cursorSessionId;
     root["session_filter"] = s.sessionFilter;
     root["show_sub_sessions"] = s.showSubSessions;
+    {
+        std::string joined;
+        for (size_t i = 0; i < s.favoriteSessionIds.size(); ++i) {
+            if (i) joined += '\x1f';
+            joined += s.favoriteSessionIds[i];
+        }
+        root["favorite_sessions"] = joined;
+    }
     std::string wf;
     for (size_t i = 0; i < s.wfCams.size(); ++i) {
         const auto& c = s.wfCams[i];
