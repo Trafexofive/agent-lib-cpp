@@ -209,29 +209,63 @@ struct CmdPalette {
         filtered.clear();
         std::string q = query;
         for (char& c : q) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        for (const auto& it : all) {
-            if (q.empty()) {
-                filtered.push_back(it);
-                continue;
+        if (q.empty()) {
+            filtered = all;
+        } else {
+            // Ranked fuzzy: substring-in-label < substring-anywhere <
+            // subsequence (tighter span wins). Group order preserved
+            // (rank = first appearance in registry) so group headers in
+            // draw stay contiguous.
+            std::map<std::string, int> groupRank;
+            for (auto& it : all)
+                if (!groupRank.count(it.group))
+                    groupRank[it.group] = static_cast<int>(groupRank.size());
+            struct Scored {
+                const CmdItem* it;
+                int group;
+                int score;
+            };
+            std::vector<Scored> scored;
+            for (const auto& it : all) {
+                std::string label = it.label;
+                std::string hay = it.label + " " + it.hint + " " + it.id + " " + it.group;
+                for (char& c : label) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                for (char& c : hay) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                int score = -1;
+                auto lp = label.find(q);
+                if (lp != std::string::npos) {
+                    score = static_cast<int>(lp);
+                } else if (hay.find(q) != std::string::npos) {
+                    score = 100 + static_cast<int>(hay.find(q));
+                } else {
+                    size_t qi = 0;
+                    size_t first = std::string::npos, last = 0;
+                    for (size_t i = 0; i < hay.size() && qi < q.size(); ++i) {
+                        if (hay[i] == q[qi]) {
+                            if (qi == 0) first = i;
+                            last = i;
+                            ++qi;
+                        }
+                    }
+                    if (qi == q.size())
+                        score = 1000 + static_cast<int>(last - first);
+                }
+                if (score >= 0)
+                    scored.push_back({&it, groupRank[it.group], score});
             }
-            std::string hay = it.label + " " + it.hint + " " + it.id + " " + it.group;
-            for (char& c : hay) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            // fuzzy subsequence OR substring
-            if (hay.find(q) != std::string::npos) {
-                filtered.push_back(it);
-                continue;
-            }
-            size_t qi = 0;
-            for (char c : hay) {
-                if (qi < q.size() && c == q[qi]) ++qi;
-            }
-            if (qi == q.size()) filtered.push_back(it);
+            std::stable_sort(scored.begin(), scored.end(),
+                             [](const Scored& a, const Scored& b) {
+                                 if (a.group != b.group) return a.group < b.group;
+                                 return a.score < b.score;
+                             });
+            for (auto& s : scored) filtered.push_back(*s.it);
         }
         if (index >= static_cast<int>(filtered.size()))
             index = std::max(0, static_cast<int>(filtered.size()) - 1);
         if (filtered.empty()) index = 0;
     }
 
+    
     void move(int delta) {
         if (filtered.empty()) return;
         int n = static_cast<int>(filtered.size());
