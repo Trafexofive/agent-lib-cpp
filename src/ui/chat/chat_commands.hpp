@@ -41,6 +41,7 @@ struct ChatCommandResult {
     bool switchModel = false;
     std::string modelSpec;  // "provider/model" or "model" or empty (show)
     bool copyAll = false;
+    bool explainSelection = false;  // /explain — stage explanation ask
     bool copyRaw = false;
     bool stopLoop = false;
     bool continueLoop = false;  // /continue — silent resume, no user text
@@ -180,6 +181,11 @@ inline ChatCommandResult executeChatCommand(const std::string& rawCommand,
             out.modelSpec = trimCommandText(command.substr(7));
         return out;
     }
+    if (command == "/explain" || command.rfind("/explain ", 0) == 0) {
+        out.explainSelection = true;
+        out.title = "explain";
+        return out;
+    }
     if (command == "/cp-all") {
         out.copyAll = true;
         return out;
@@ -201,6 +207,7 @@ inline ChatCommandResult executeChatCommand(const std::string& rawCommand,
             "↑ / ↓ · PgUp/PgDn  scroll lines / half-page",
             "Home / End         jump transcript top / bottom",
             "/raw               toggle raw stream rows",
+            "/explain           explain selected/last block (stages in composer)",
             "/theme [name]      switch or select graphite / neon",
             "/manifests         inspect active harness surface",
             "/sessions          list recent sessions",

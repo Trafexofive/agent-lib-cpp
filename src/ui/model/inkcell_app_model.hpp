@@ -463,6 +463,7 @@ struct ShellModel : TimelineStore {
         timelineFocus = true;
         composer.focused = false;
         selectedBlock = std::max(0, std::min(n - 1, selectedBlock + delta));
+        applyBlockVisualAfterMove();
         // Lock live-follow only when selection sits on the last block.
         transcriptView.stick_bottom = (selectedBlock >= n - 1);
         selectionNavPending = true;
@@ -479,6 +480,7 @@ struct ShellModel : TimelineStore {
         timelineFocus = true;
         composer.focused = false;
         selectedBlock = toEnd ? n - 1 : 0;
+        applyBlockVisualAfterMove();
         transcriptView.stick_bottom = toEnd;
         selectionNavPending = true;
         markProjFull();
@@ -561,6 +563,22 @@ struct ShellModel : TimelineStore {
     // clearBlockSelection() at key-action sites.
     std::set<int> selectedBlocks;
     std::string pendingAskContext;  // staged by /ask + reader ask
+    // Visual block modes (timeline focus): v = pick each block as cursor
+    // enters it; V = contiguous range from anchor. Esc exits mode, keeps
+    // selection. Space still toggles single blocks in any mode.
+    enum class BlockVisualMode : uint8_t { None = 0, Pick = 1, Range = 2 };
+    BlockVisualMode blockVisualMode = BlockVisualMode::None;
+    int blockVisualAnchor = 0;
+    void applyBlockVisualAfterMove() {
+        if (blockVisualMode == BlockVisualMode::Pick) {
+            toggleBlockSelection();
+        } else if (blockVisualMode == BlockVisualMode::Range) {
+            selectedBlocks.clear();
+            const int a = std::min(blockVisualAnchor, selectedBlock);
+            const int b = std::max(blockVisualAnchor, selectedBlock);
+            for (int i = a; i <= b; ++i) selectedBlocks.insert(i);
+        }
+    }
 
     void toggleBlockSelection() {
         if (selectedBlocks.count(selectedBlock))

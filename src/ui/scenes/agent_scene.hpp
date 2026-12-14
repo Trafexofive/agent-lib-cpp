@@ -127,6 +127,10 @@ class AgentScene final : public BaseScene {
         // drill-back. Esc only dismisses overlays / toggles focus rungs.
         // Navigation: `m` → main, Backspace/h → goBack (when not typing).
         if (event.code == KeyCode::Escape) {
+            if (model_->blockVisualMode != ShellModel::BlockVisualMode::None) {
+                model_->blockVisualMode = ShellModel::BlockVisualMode::None;
+                return true;  // keep selection; Esc again follows the ladder
+            }
             if (model_->blockReader.open) {
                 if (model_->blockReader.visual != chat::ReaderVisual::None) {
                     model_->blockReader.visual = chat::ReaderVisual::None;
@@ -469,6 +473,15 @@ class AgentScene final : public BaseScene {
                 br.visual = chat::ReaderVisual::None;
                 return true;
             }
+            if (event.code == KeyCode::Character && event.ch == 'i' && !event.ctrl()) {
+                br.showLineNumbers = !br.showLineNumbers;
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == '`' && !event.ctrl()) {
+                br.wrap = !br.wrap;
+                br.wrapW = -1;  // force rewrap at new setting
+                return true;
+            }
             // Chat powers (reader): p pipe selection to composer, a ask
             // with the selection staged as context.
             if (event.code == KeyCode::Character && event.ch == 'p' && !event.ctrl() &&
@@ -478,6 +491,95 @@ class AgentScene final : public BaseScene {
                                        : br.body;
                 chat::closeBlockReader(br);
                 if (!text.empty()) model_->pipeTextToComposer(text);
+                return true;
+            }
+            // Visual pick/range modes (v = toggle-as-you-enter, V = range).
+            if (event.code == KeyCode::Character && event.ch == 'v' && !event.ctrl() &&
+                !event.shift()) {
+                if (model_->blockVisualMode == ShellModel::BlockVisualMode::Pick) {
+                    model_->blockVisualMode = ShellModel::BlockVisualMode::None;
+                } else {
+                    model_->blockVisualMode = ShellModel::BlockVisualMode::Pick;
+                    model_->blockVisualAnchor = model_->selectedBlock;
+                    model_->toggleBlockSelection();
+                }
+                model_->dashboard.flashNotice(
+                    model_->blockVisualMode == ShellModel::BlockVisualMode::Pick
+                        ? "visual pick · j/k toggle · Esc done"
+                        : "visual off");
+                return true;
+            }
+            if (event.code == KeyCode::Character && event.ch == 'V' && !event.ctrl()) {
+                if (model_->blockVisualMode == ShellModel::BlockVisualMode::Range) {
+                    model_->blockVisualMode = ShellModel::BlockVisualMode::None;
+                } else {
+                    model_->blockVisualMode = ShellModel::BlockVisualMode::Range;
+                    model_->blockVisualAnchor = model_->selectedBlock;
+                    model_->applyBlockVisualAfterMove();
+                }
+                model_->dashboard.flashNotice(
+                    model_->blockVisualMode == ShellModel::BlockVisualMode::Range
+                        ? "visual range · j/k extend · Esc done"
+                        : "visual off");
+                return true;
+            }
+            // P: pin selected block text into agent context (seeded System line).
+            if (event.code == KeyCode::Character && event.ch == 'P' && !event.ctrl()) {
+                std::string text = model_->selectedBlocksText();
+                Agent* ag = model_->atRoot() ? model_->rootAgent : model_->currentAgent();
+                if (text.empty() || !ag) {
+                    model_->dashboard.flashNotice("pin · nothing selected");
+                    return true;
+                }
+                ag->seedSystemLine("[pinned block]\n" + text);
+                if (!model_->activeSessionId.empty()) ag->saveSession(model_->activeSessionId);
+                model_->dashboard.flashNotice("pinned block to context");
+                return true;
+            }
+            // e: peek elided body when the selected block carries a ctx:// address.
+            if (event.code == KeyCode::Character && event.ch == 'e' && !event.ctrl() &&
+                !event.shift()) {
+                const TimelineRow* row = model_->selectedRow();
+                std::string hay = row ? (row->title + "\n" + row->body) : std::string();
+                std::string addr;
+                if (auto at = hay.find("ctx://"); at != std::string::npos) {
+                    size_t end = hay.find_first_of(" \t\r\n\"'`,;)", at);
+                    addr = hay.substr(at, end == std::string::npos ? std::string::npos : end - at);
+                }
+                Agent* ag = model_->atRoot() ? model_->rootAgent : model_->currentAgent();
+                if (addr.empty() || !ag) {
+                    model_->dashboard.flashNotice("peek · no ctx:// address in block");
+                    return true;
+                }
+                Json::Value prm(Json::objectValue);
+                prm["path"] = addr;
+                Json::Value res = ag->executeToolByName("context_peek", prm);
+                std::string body = res.get("content", res.get("output", "")).asString();
+                if (body.empty() || !res.get("success", false).asBool()) {
+                    model_->dashboard.flashNotice("peek · " + res.get("error", "failed").asString());
+                    return true;
+                }
+                chat::openBlockReader(model_->blockReader, addr, body);
+                return true;
+            }
+            // X: export selection to the artifact store.
+            if (event.code == KeyCode::Character && event.ch == 'X' && !event.ctrl()) {
+                std::string text = model_->selectedBlocksText();
+                Agent* ag = model_->atRoot() ? model_->rootAgent : model_->currentAgent();
+                if (text.empty() || !ag) {
+                    model_->dashboard.flashNotice("export · nothing selected");
+                    return true;
+                }
+                Json::Value prm(Json::objectValue);
+                prm["op"] = "put";
+                prm["name"] = "block-export";
+                prm["content"] = text;
+                prm["content_type"] = "text/plain";
+                Json::Value res = ag->executeToolByName("artifact", prm);
+                model_->dashboard.flashNotice(
+                    res.get("success", false).asBool()
+                        ? ("exported · " + res.get("output", "artifact").asString())
+                        : ("export failed · " + res.get("error", "?").asString()));
                 return true;
             }
             if (event.code == KeyCode::Character && event.ch == 'a' && !event.ctrl() &&
@@ -844,12 +946,13 @@ class AgentScene final : public BaseScene {
                 model_->transcriptView.scroll_by(std::max(1, model_->transcriptView.viewport_h / 2));
                 return true;
             }
-            // Typing while in timeline focus: jump to composer and let the
-            // engine deliver THIS key to the TextArea (return false) instead
-            // of eating the first characters typed after boot/refocus.
+            // Typing while in timeline focus: jump to composer and insert
+            // THIS key ourselves — returning false here loses it (engine
+            // already routed the key to the unfocused widget lane).
             if (event.code == KeyCode::Character && !event.ctrl() && !event.alt()) {
                 model_->focusComposer();
-                return false;
+                model_->composer.handle_key(event);
+                return true;
             }
             return false;
         }
@@ -1986,6 +2089,20 @@ class AgentScene final : public BaseScene {
             auto copied = chat::copyText(raw, "/tmp/mk3-cp-raw.txt");
             model_->appendNotice("copy raw", {copied.copied ? "wrote " + copied.destination
                                                            : "failed " + copied.destination});
+        }
+        if (result.explainSelection) {
+            std::string text = model_->selectedBlocksText();
+            if (text.empty()) text = model_->lastResponseBody();
+            if (text.empty()) {
+                model_->appendNotice("explain", {"nothing to explain — select a block first"});
+            } else {
+                model_->composer.value =
+                    "Explain the following block or selection: what it does, "
+                    "why it matters, and anything surprising.\n\n" + text + "\n";
+                model_->composer.cursor = static_cast<int>(model_->composer.value.size());
+                model_->focusComposer();
+                model_->appendNotice("explain", {"staged in composer — Enter to send"});
+            }
         }
         if (!result.composerReplacement.empty()) {
             model_->composer.value = result.composerReplacement;

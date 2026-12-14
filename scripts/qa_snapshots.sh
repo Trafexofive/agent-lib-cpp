@@ -251,6 +251,41 @@ sc_chatstream() {
   stop
 }
 
+sc_manifestpages() {
+  start pages "-m default --model muse-ember-1.1-free"
+  sleep 3
+  tmux send-keys -t qa C-k; sleep 2.2; shot 70-page-workflow
+  check_present manifestpages 'deep-dive' "$OUT/70-page-workflow.txt" "ctrl-k lands on owned workflow page"
+  tmux send-keys -t qa C-k; sleep 2.2; shot 71-page-tool
+  check_present manifestpages 'TOOL' "$OUT/71-page-tool.txt" "ctrl-k lands on tool page"
+  tmux send-keys -t qa C-j; sleep 2.2; shot 72-page-back
+  check_present manifestpages 'deep-dive' "$OUT/72-page-back.txt" "ctrl-j cycles back to workflow"
+  stop
+}
+
+sc_chatops() {
+  start chatops "-m default --model muse-ember-1.1-free"
+  sleep 3
+  tmux send-keys -t qa 'Reply with OK only.'; tmux send-keys -t qa Enter
+  for i in $(seq 1 20); do sleep 3; tmux capture-pane -pt qa > "$OUT/80-chatops-turn.txt" 2>/dev/null; grep -q 'OK' "$OUT/80-chatops-turn.txt" && break; done
+  tmux send-keys -t qa Escape; sleep 1
+  tmux send-keys -t qa V; sleep 0.8
+  tmux send-keys -t qa j; sleep 0.6; tmux send-keys -t qa j; sleep 0.8
+  tmux send-keys -t qa p; sleep 1.2; shot 83-piped
+  check_present chat-ops 'OK' "$OUT/83-piped.txt" "V range pipe fills composer"
+  stop
+  # Fresh session for /explain (composer staging is assertable pre-submit).
+  start chatopsb "-m default --model muse-ember-1.1-free"
+  sleep 3
+  tmux send-keys -t qa 'Reply with OK only.'; tmux send-keys -t qa Enter
+  for i in $(seq 1 20); do sleep 3; tmux capture-pane -pt qa > "$OUT/84-explain-turn.txt" 2>/dev/null; grep -q 'OK' "$OUT/84-explain-turn.txt" && break; done
+  for i in $(seq 1 20); do sleep 2; tmux capture-pane -pt qa > "$OUT/84-explain-turn.txt" 2>/dev/null; grep -q 'idle' "$OUT/84-explain-turn.txt" && break; done
+  tmux send-keys -t qa Escape; sleep 1
+  tmux send-keys -t qa '/explain'; tmux send-keys -t qa Enter; sleep 1.2; shot 85-explain
+  check_present chat-ops 'Explain the following block' "$OUT/85-explain.txt" "/explain stages explanation ask"
+  stop
+}
+
 sc_chatpowers() {
   # Resumes the operator DeepSearch session read-mostly: back it up so pop/test
   # turns never persist damage into it.
@@ -283,7 +318,7 @@ sc_chatpowers() {
 }
 
 ran=0
-for sc in ${@:-hub-tour help nested sessions header settings-audit chatcompletion chatstream chatpowers}; do
+for sc in ${@:-hub-tour help nested sessions header settings-audit chatcompletion chatstream manifestpages chatops chatpowers}; do
   case "$sc" in
     hub-tour) sc_hub_tour ;;
     help) sc_help ;;
@@ -293,6 +328,8 @@ for sc in ${@:-hub-tour help nested sessions header settings-audit chatcompletio
     settings-audit) sc_settings_audit ;;
     chatcompletion) sc_chatcompletion ;;
     chatstream) sc_chatstream ;;
+    manifestpages) sc_manifestpages ;;
+    chatops) sc_chatops ;;
     chatpowers) sc_chatpowers ;;
     *) note "unknown scenario: $sc"; fails=$((fails+1)) ;;
   esac

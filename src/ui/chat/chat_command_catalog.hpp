@@ -272,7 +272,7 @@ inline std::vector<std::string> completeChatCommand(const std::string& prefix,
     static const std::vector<std::string> builtins = {
         "/help", "/commands", "/clear", "/thoughts", "/truncate", "/raw", "/theme",
         "/manifests", "/sessions", "/cp-all", "/artifacts", "/art", "/model",
-        "/continue", "/cont", "/replay", "/rerun", "/restart",
+        "/continue", "/cont", "/replay", "/rerun", "/restart", "/explain",
         "/stop", "/cancel", "/quit", "/exit",
     };
     static const std::vector<std::string> devBuiltins = {

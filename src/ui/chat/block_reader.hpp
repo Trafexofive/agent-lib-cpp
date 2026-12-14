@@ -35,6 +35,8 @@ struct BlockReaderState {
     int selAnchor = 0;    // line
     int selAnchorCol = 0;
     // Search (/ n N)
+    bool wrap = true;
+    bool showLineNumbers = false;
     bool searchMode = false;
     std::string searchQuery;
     std::string lastSearch;
@@ -102,6 +104,7 @@ inline void closeBlockReader(BlockReaderState& r) { r = BlockReaderState{}; }
 
 inline void rebuildBlockReaderLines(BlockReaderState& r, int width) {
     width = std::max(20, width);
+    if (!r.wrap) width = 100000;
     if (r.wrapW == width && !r.lines.empty()) return;
     r.wrapW = width;
     r.lines.clear();
@@ -424,12 +427,23 @@ inline std::string readerYankText(const BlockReaderState& r) {
         }
         return out;
     }
-    // Char visual: multi-line = full lines in between; first/last are full lines
-    // for simplicity (column-precise yank is rare in a reader; good enough).
+    // Char visual: column-precise — first line from anchor col, last line
+    // to cursor col, middle lines whole.
     std::string out;
     for (int i = a; i <= b && i < static_cast<int>(r.lines.size()); ++i) {
+        const std::string& ln = r.lines[static_cast<size_t>(i)];
         if (!out.empty()) out += '\n';
-        out += r.lines[static_cast<size_t>(i)];
+        if (a == b) {
+            size_t b0 = readerByteAtCol(ln, std::min(r.selAnchorCol, r.cursorCol));
+            size_t b1 = readerByteAtCol(ln, std::max(r.selAnchorCol, r.cursorCol));
+            out += ln.substr(b0, b1 - b0);
+        } else if (i == a) {
+            out += ln.substr(readerByteAtCol(ln, r.selAnchorCol));
+        } else if (i == b) {
+            out += ln.substr(0, readerByteAtCol(ln, r.cursorCol));
+        } else {
+            out += ln;
+        }
     }
     return out;
 }
@@ -463,7 +477,7 @@ inline void drawBlockReader(inkcell::Surface& surface, inkcell::Rect page,
     surface.text(
         {frame.x + 1, footY},
         inkcell::text::truncate(
-            "hjkl  w/b/e word  ·  v/V visual  ·  y yank  ·  Esc back  ·  BS close",
+            "hjkl  w/b/e word  ·  v/V visual  ·  y yank  ·  i numbers  ·  ` wrap  ·  Esc back  ·  BS close",
             frame.w - 2),
         theme::italic_dim());
 
@@ -472,6 +486,7 @@ inline void drawBlockReader(inkcell::Surface& surface, inkcell::Rect page,
     rebuildBlockReaderLines(r, body.w);
     readerEnsureCursorVisible(r, body.h);
 
+    const int gutterW = r.showLineNumbers ? 5 : 1;
     int visible = std::min(body.h, static_cast<int>(r.lines.size()) - r.scroll);
     for (int y = 0; y < visible; ++y) {
         int lineIdx = r.scroll + y;
@@ -516,8 +531,13 @@ inline void drawBlockReader(inkcell::Surface& surface, inkcell::Rect page,
         } else {
             surface.text({body.x, body.y + y}, " ", st);
         }
-        surface.text({body.x + 1, body.y + y},
-                     inkcell::text::fit_left(r.lines[idx], std::max(1, body.w - 1)), st);
+        if (r.showLineNumbers) {
+            char num[8];
+            std::snprintf(num, sizeof(num), "%4d", lineIdx + 1);
+            surface.text({body.x + 1, body.y + y}, num, theme::dim().with_bg(st.bg));
+        }
+        surface.text({body.x + gutterW, body.y + y},
+                     inkcell::text::fit_left(r.lines[idx], std::max(1, body.w - gutterW)), st);
 
         // Char-visual: underline-ish caret mark via inverse block at cursor col
         if (onCursor && r.visual != ReaderVisual::Line) {
