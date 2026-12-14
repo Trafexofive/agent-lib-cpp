@@ -51,7 +51,15 @@ Json::Value Agent::handleAgentDelegate(AgentContext &ctx,
         if (!slot) slot = std::make_unique<std::mutex>();
         childMu = slot.get();
     }
-    std::lock_guard<std::mutex> childRun(*childMu);
+    // Shared children serialize per-name; per-spawn clones are private to
+    // this call and take no lock (sibling clones and shared runs overlap).
+    // The override flags live in params, so decide before locking.
+    const bool wantsClone =
+        !action.params.get("model", "").asString().empty() ||
+        !action.params.get("provider", "").asString().empty();
+    std::unique_lock<std::mutex> childRunGuard;
+    if (!wantsClone)
+        childRunGuard = std::unique_lock<std::mutex>(*childMu);
 
     // op: prompt (default) | inspect | context | history
     // XML attrs land in params (parser extra-attr path), e.g.
@@ -69,6 +77,15 @@ Json::Value Agent::handleAgentDelegate(AgentContext &ctx,
              (iv.asString() == "true" || iv.asString() == "1")) ||
             (iv.isInt() && iv.asInt() != 0))
             op = "inspect";
+    }
+
+    // op=list: fleet status for every registered child. Handled before
+    // the unknown-agent check — the name is irrelevant, the table is global.
+    if (op == "list") {
+        Json::Value out = fleetStatus();
+        out["agent"] = agentName;
+        out["op"] = "list";
+        return out;
     }
 
     if (op == "inspect" || op == "context" || op == "history") {
@@ -121,13 +138,35 @@ Json::Value Agent::handleAgentDelegate(AgentContext &ctx,
 
     bool forceEphemeral = jsonBool(action.params, "ephemeral", false);
     bool dumpContext = jsonBool(action.params, "dump_context", false);
+    // Per-spawn engine override: model= / provider= params run this spawn
+    // on a different engine via a fresh ephemeral clone. Never mutates the
+    // shared registered child (which concurrent siblings may be using).
+    std::string overrideModel = action.params.get("model", "").asString();
+    std::string overrideProvider = action.params.get("provider", "").asString();
+    const bool useClone = !overrideModel.empty() || !overrideProvider.empty();
+    std::shared_ptr<Agent> clone;
+    if (useClone) {
+        std::string err;
+        clone = buildEphemeralChild(agentName, overrideModel,
+                                    overrideProvider, err);
+        if (!clone) {
+            Json::Value fail;
+            fail["success"] = false;
+            fail["error"] = err;
+            return fail;
+        }
+    }
+    Agent* target = useClone ? clone.get() : it->second.get();
+    // Lock state: shared path already holds childRunGuard from above;
+    // clones took no lock.
     std::string childSessionId =
-        forceEphemeral
+        (forceEphemeral || useClone)
             ? ""
             : deriveSubAgentSessionId(ctx, config_, agentName);
     // Ephemeral child calls must not leak prior in-memory history into
-    // this mission (non-ephemeral reuses the same Agent object).
-    if (forceEphemeral) {
+    // this mission (non-ephemeral reuses the same Agent object; clones
+    // and forced-ephemeral runs start clean).
+    if (forceEphemeral && !useClone) {
         it->second->clearHistory();
     }
     // Hard seatbelt: parent-delegated children must not inherit 400–1800
@@ -137,15 +176,15 @@ Json::Value Agent::handleAgentDelegate(AgentContext &ctx,
     // which is correct for nested thrash prevention).
     {
         constexpr int kDelegatedChildIterCap = 32;
-        int cur = it->second->config().iterationCap;
+        int cur = target->config().iterationCap;
         if (cur <= 0 || cur > kDelegatedChildIterCap)
-            it->second->setIterationCap(kDelegatedChildIterCap);
+            target->setIterationCap(kDelegatedChildIterCap);
         // Wall: action timeout attr or parent actionTimeoutSec, floor 60s ceiling 600s.
         int wall = action.timeout > 0 ? action.timeout : config_.actionTimeoutSec;
         if (wall <= 0) wall = 180;
         if (wall < 60) wall = 60;
         if (wall > 600) wall = 600;
-        it->second->setActionTimeoutSec(wall);
+        target->setActionTimeoutSec(wall);
     }
     // Stream the child's progress to the parent's UI so it stays alive
     // (byte counter + spinner) during the synchronous sub-agent call.
@@ -155,12 +194,15 @@ Json::Value Agent::handleAgentDelegate(AgentContext &ctx,
     // the actual bytes land in the CHILD's rawLlOutput_, so we forward
     // the child's raw delta through the parent's onToken. The parent's
     // onToken publishes non-empty tokens directly (see runAgentTurn).
-    Agent *childPtr = it->second.get();
+    // Fan-out note: sibling children share the parent's onToken, so the
+    // forward is serialized under delegateTokenMu_ (bridge is not thread-safe).
+    Agent *childPtr = target;
     std::shared_ptr<size_t> childSeen = std::make_shared<size_t>(0);
-    StreamCallback childProgress = [childPtr, childSeen,
+    StreamCallback childProgress = [this, childPtr, childSeen,
                                     &ctx](const std::string &, bool) {
         if (!ctx.onToken)
             return;
+        std::lock_guard<std::mutex> g(delegateTokenMu_);
         const std::string &r = childPtr->rawLlOutput();
         if (r.size() > *childSeen) {
             ctx.onToken(r.substr(*childSeen), false);
@@ -171,23 +213,108 @@ Json::Value Agent::handleAgentDelegate(AgentContext &ctx,
     // Label source as ParentAgent so the child sees who asked.
     std::string result =
         childSessionId.empty()
-            ? it->second->prompt(
-                  instruction, childProgress, "", forceEphemeral,
+            ? target->prompt(
+                  instruction, childProgress, "", forceEphemeral || useClone,
                   PromptSource::ParentAgent, config_.name)
-            : it->second->prompt(
+            : target->prompt(
                   instruction, childProgress, childSessionId, false,
                   PromptSource::ParentAgent, config_.name);
     // Fold-up economy: shrink child history before parent reuses it next time.
-    if (config_.compaction.childBeforeReturn)
+    // Clones are discarded, so only the shared child needs the fold.
+    if (!useClone && config_.compaction.childBeforeReturn)
         it->second->compactHistoryInPlaceIfConfigured();
     std::string trace;
     if (dumpContext) {
         trace = formatDelegatedTrace(agentName, instruction,
                                      it->second->iterationPrompts(),
                                      it->second->iterationOutputs());
+        // Sibling delegates overlap; the trace log is shared parent state.
+        std::lock_guard<std::mutex> g(delegateTokenMu_);
         subAgentTraces_.push_back(trace);
     }
     return makeSubAgentResult(result, trace, dumpContext);
+}
+
+Json::Value Agent::fleetStatus() {
+    Json::Value out;
+    out["success"] = true;
+    Json::Value kids(Json::arrayValue);
+    std::lock_guard<std::mutex> g(subAgentMuMapMu_);
+    for (const auto& [name, child] : subAgents_) {
+        Json::Value k;
+        k["name"] = name;
+        bool busy = false;
+        auto mit = subAgentRunMus_.find(name);
+        if (mit != subAgentRunMus_.end() && mit->second) {
+            if (!mit->second->try_lock())
+                busy = true;
+            else
+                mit->second->unlock();
+        }
+        k["busy"] = busy;
+        k["provider"] = child->config().provider;
+        k["model"] = child->config().model;
+        k["history"] = (Json::UInt64)child->history().size();
+        kids.append(k);
+    }
+    out["children"] = kids;
+    out["output"] =
+        "fleet: " + std::to_string(kids.size()) + " children";
+    return out;
+}
+
+std::shared_ptr<Agent> Agent::buildEphemeralChild(const std::string& agentName,
+                                                  const std::string& model,
+                                                  const std::string& provider,
+                                                  std::string& err) {
+    if (config_.manifestPath.empty()) {
+        err = "per-spawn model/provider override needs a manifest parent "
+              "(builtin agent has no sub-agent manifests to clone)";
+        return nullptr;
+    }
+    fs::path agentManifest = ManifestLoader::resolveSubAgentManifest(
+        fs::path(config_.manifestPath), agentName);
+    if (agentManifest.empty()) {
+        err = "Unknown sub-agent: " + agentName;
+        return nullptr;
+    }
+    auto subCfg = ManifestLoader::loadAgentConfig(agentManifest.string());
+    // Compaction inherit, mirroring loadSubAgents.
+    {
+        const auto& pc = config_.compaction;
+        if (pc.subagentsInherit && pc.enabled && !subCfg.compaction.configured) {
+            subCfg.compaction = pc;
+            subCfg.compaction.configured = true;
+        }
+    }
+    if (!provider.empty())
+        subCfg.provider = provider;
+    if (!model.empty())
+        subCfg.model = model;
+    auto engine = providers::createProvider(subCfg.provider, subCfg.model);
+    if (!engine) {
+        err = "per-spawn override rejected: no provider for " +
+              subCfg.provider + "/" + subCfg.model;
+        return nullptr;
+    }
+    auto child = std::make_shared<Agent>(subCfg, engine);
+    auto schemas = ManifestLoader::loadTools(agentManifest.string(), *child);
+    ManifestLoader::loadFeeds(agentManifest.string(), *child);
+    ManifestLoader::loadRelics(agentManifest.string(), *child);
+    const auto& rc = subCfg.promptBuilding.runtimeCapabilities;
+    std::string schemaXml = ManifestLoader::toolSchemasToXml(
+        schemas, 8, rc.inputSchemas, rc.returnSchemas, rc.usageExamples);
+    if (!schemaXml.empty())
+        child->setEnv("__TOOL_SCHEMAS__", schemaXml);
+    std::string skillsXml =
+        ManifestLoader::loadSkillsXml(agentManifest.string());
+    if (!skillsXml.empty())
+        child->setEnv("__SKILLS_XML__", skillsXml);
+    std::string modsXml =
+        ManifestLoader::loadPromptModulesXml(agentManifest.string());
+    if (!modsXml.empty())
+        child->setEnv("__PROMPT_MODULES_XML__", modsXml);
+    return child;
 }
 
 

@@ -128,16 +128,24 @@ Chat frontend/UX items from `TODO.md` §2/§5 are deliberately absent here.
 
 **P0 — blocks dogfooding cortex development in cortex**
 
-1. **No fleet/parallel subagents.** Delegation is one synchronous, mutex-
+1. **No fleet/parallel subagents.** ~~Delegation is one synchronous, mutex-
    serialised child call (`src/core/delegate/agent.cpp`, per-agent run mutex;
-   registry `src/core/agent_subagents.cpp`). There is no spawn-and-collect,
-   no fleet, no per-spawn model/budget selection, no kill/progress surface —
-   compare pi `extensions/agent-manager.ts` + `agent-blueprints/`. Cortex
-   development is inherently multi-workstream (see `docs/CONTINUATION.md`
-   remaining-work list); serial delegation makes the dogfood loop slower
-   than pi by construction. Also coder is designed as a single
-   design-owner→worker chain (`manifests/agents/coder/agent.yml`), which
-   caps parallelism even if the runtime allowed it.
+   registry `src/core/agent_subagents.cpp`). There is no spawn-and-collect,~~
+   **Correction 2026-12-15 (verified in code):** the runtime already fans
+   out — `Parser::executeAction` runs each `AGENT` action on its own thread
+   (`src/protocol/parser.cpp`, `futures_` + `waitForActions`), and the mutex
+   in `delegate/agent.cpp` serializes only *same-name* repeats. Emitting one
+   `<action type="agent">` per independent subtask in a single generation
+   runs different-named children in parallel, joined before the turn ends.
+   What was genuinely missing and has now landed: **per-spawn engine
+   override** (`model=`/`provider=` attrs → fresh ephemeral clone,
+   `Agent::buildEphemeralChild`, shared child untouched) and **fleet
+   visibility** (`op="list"` → name/busy/provider/model/history;
+   `Agent::fleetStatus`), gated by `make test-delegate` (7 assertions).
+   Remaining: no kill surface (unsafe to cancel a thread mid-LLM-call —
+   Ctrl-C abort is the mechanism), no blueprint/template registry like pi
+   `agent-blueprints/`. Coder is still a single design-owner→worker chain
+   (`manifests/agents/coder/agent.yml`).
 2. **No plan tracking.** No equivalent of pi `submit_plan`/`plan_todo`
    (`extensions/plan.ts`). Multi-step cortex work must be tracked in files
    (`TODO.md`, `docs/TICKETS.md`) and re-read after every compaction; there
@@ -237,10 +245,11 @@ Chat frontend/UX items from `TODO.md` §2/§5 are deliberately absent here.
 
 **Missing for a viable dogfood loop**
 
-- Parallelism/fleets (§2-P0.1): serial delegation is the hard ceiling.
-  Sub-agent quality also depends on free-tier models needing
-  `completion_policy: promote` (`TODO.md` §4) — workable, but no per-spawn
-  model routing like pi lanes (`settings.json:modelRouting`).
+- Parallelism/fleets (§2-P0.1): runtime fan-out exists (corrected
+  2026-12-15); per-spawn model override + op=list landed with
+  `make test-delegate`. Still missing: kill surface, blueprint/template
+  registry, per-spawn budget selection. Sub-agent quality also depends on
+  free-tier models needing `completion_policy: promote` (`TODO.md` §4).
 - Plan/mission layer (§2-P0.2/P1.8): no self-tracking plan, no unattended
   acceptance-gated runs. The loop still requires a human (or pi) holding
   the plan in context.

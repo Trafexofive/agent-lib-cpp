@@ -95,4 +95,14 @@ After producers complete (`mode="sync"`):
   `<action_available>`, use it; otherwise emit the next step only after results.
 - Body = prompt or continue the named sub-agent (in-run history kept).
 - `op="inspect"` or `inspect="true"`: history/context snapshot; no sub-agent model call.
+- `op="list"`: fleet status for every registered child (name/busy/provider/
+  model/history); no model call. Use it before fanning out to see who is free.
+- `model="…"` / `provider="…"` attrs: run this spawn on a different engine
+  via a fresh ephemeral clone (shared child untouched). Use it to fan out
+  cheaply — e.g. scouts on a free-tier model while the orchestrator stays on
+  the paid one. Bogus values fail loudly; no silent fallback.
+- Fan-out pattern: emit one `<action type="agent">` per independent subtask
+  in the same generation; the runtime runs different-named children in
+  parallel and joins them. Same-name repeats serialize (shared child object).
+  `depends_on` forces order when a step needs another's result.
 - `last_n`, `ephemeral="true"`, `dump_context="true"` as attrs when needed.

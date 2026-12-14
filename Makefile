@@ -325,6 +325,21 @@ $(CTX_TEST_BIN): $(OBJS) $(CTX_TEST_OBJ)
 test-context: $(CTX_TEST_BIN)
 	./$(CTX_TEST_BIN)
 
+# ── Sub-agent delegation tests (fleet list + per-spawn engine override) ──
+DELEG_TEST_SRC := src/testing/delegate_test.cpp
+DELEG_TEST_OBJ := $(BUILD_DIR)/testing/delegate_test.o
+DELEG_TEST_BIN := $(BUILD_DIR)/delegate-test
+
+$(DELEG_TEST_OBJ): $(DELEG_TEST_SRC)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(DELEG_TEST_BIN): $(OBJS) $(DELEG_TEST_OBJ)
+	$(CXX) $(filter-out $(BUILD_DIR)/main.o,$(OBJS)) $(DELEG_TEST_OBJ) -o $@ $(LDFLAGS)
+
+test-delegate: $(DELEG_TEST_BIN)
+	./$(DELEG_TEST_BIN)
+
 # ── Session round-trip tests (AC14/04/17/18) ──
 SESS_TEST_SRC := src/testing/session_test.cpp
 SESS_TEST_OBJ := $(BUILD_DIR)/testing/session_test.o

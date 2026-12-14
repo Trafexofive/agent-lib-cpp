@@ -207,6 +207,18 @@ class Agent {
     bool popLastExchange();
     // ToolScene entry: dispatch by name+params (context tools included).
     Json::Value executeToolByName(const std::string& name, const Json::Value& params);
+    // Fleet status: one row per registered child (name/busy/provider/model/
+    // history size). Busy is probed with try_lock — never blocks a runner.
+    Json::Value fleetStatus();
+    // Per-spawn ephemeral child: same manifest scope as the named
+    // sub-agent, but a fresh Agent object with an overridden engine.
+    // Lets one fan-out mix models (e.g. free tier for scouts) without
+    // mutating the shared registered child. No prompt() here — no model
+    // call — so this is unit-testable without a provider round-trip.
+    std::shared_ptr<Agent> buildEphemeralChild(const std::string& agentName,
+                                               const std::string& model,
+                                               const std::string& provider,
+                                               std::string& err);
 
     // ---- Tool management ----
     void addTool(tools::Tool tool);
@@ -453,6 +465,9 @@ class Agent {
     // Serialize prompt() on the same child; different names may overlap.
     std::mutex subAgentMuMapMu_;
     std::map<std::string, std::unique_ptr<std::mutex>> subAgentRunMus_;
+    // Serialize child token forwarding: concurrent children share the
+    // parent's ctx.onToken, and the TUI bridge is not thread-safe.
+    std::mutex delegateTokenMu_;
     // Workflow integration: handlers for human-in-loop and checkpoint steps
     HumanPromptHandler humanPromptHandler_;
     CheckpointHandler checkpointHandler_;
